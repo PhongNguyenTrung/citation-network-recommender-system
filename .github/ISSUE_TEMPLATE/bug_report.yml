@@ -1,0 +1,40 @@
+name: 🐛 Bug Report
+description: File a bug or unexpected behavior in the pipeline or algorithm
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report an issue! Please provide as much context as possible.
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: What environment are you running in? (e.g. Local Spark 3.5, Databricks Runtime 14.3 LTS, Python 3.10)
+      placeholder: e.g., Local PySpark 3.5.1 / Databricks Community Edition
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug Description
+      description: A clear and concise description of what the bug is.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Steps to reproduce the behavior.
+      placeholder: |
+        1. Run '...'
+        2. Set config '...'
+        3. See error
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error Stacktrace & Logs
+      description: Paste relevant Spark / Python logs here.
+      render: shell

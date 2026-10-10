@@ -1,0 +1,90 @@
+[
+  {
+    "id": "p_001",
+    "title": "Attention Is All You Need",
+    "authors": [{"id": "a_1", "name": "Vaswani, A."}, {"id": "a_2", "name": "Shazeer, N."}],
+    "venue": "NeurIPS",
+    "year": 2017,
+    "keywords": ["transformer", "attention", "deep learning", "nlp"],
+    "fos": [{"name": "Machine Learning", "w": 0.95}, {"name": "Natural Language Processing", "w": 0.90}],
+    "references": ["p_004", "p_005"],
+    "n_citation": 85000
+  },
+  {
+    "id": "p_002",
+    "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+    "authors": [{"id": "a_3", "name": "Devlin, J."}, {"id": "a_4", "name": "Chang, M."}],
+    "venue": "NAACL",
+    "year": 2019,
+    "keywords": ["bert", "language model", "nlp", "pre-training"],
+    "fos": [{"name": "Machine Learning", "w": 0.94}, {"name": "Natural Language Processing", "w": 0.92}],
+    "references": ["p_001", "p_004"],
+    "n_citation": 65000
+  },
+  {
+    "id": "p_003",
+    "title": "Deep Residual Learning for Image Recognition",
+    "authors": [{"id": "a_5", "name": "He, K."}, {"id": "a_6", "name": "Zhang, X."}],
+    "venue": "CVPR",
+    "year": 2016,
+    "keywords": ["resnet", "computer vision", "residual learning", "cnn"],
+    "fos": [{"name": "Computer Vision", "w": 0.98}, {"name": "Deep Learning", "w": 0.91}],
+    "references": ["p_004"],
+    "n_citation": 140000
+  },
+  {
+    "id": "p_004",
+    "title": "ImageNet Classification with Deep Convolutional Neural Networks",
+    "authors": [{"id": "a_7", "name": "Krizhevsky, A."}, {"id": "a_8", "name": "Sutskever, I."}],
+    "venue": "NeurIPS",
+    "year": 2012,
+    "keywords": ["alexnet", "cnn", "image classification", "gpu"],
+    "fos": [{"name": "Computer Vision", "w": 0.96}, {"name": "Deep Learning", "w": 0.95}],
+    "references": [],
+    "n_citation": 120000
+  },
+  {
+    "id": "p_005",
+    "title": "Sequence to Sequence Learning with Neural Networks",
+    "authors": [{"id": "a_8", "name": "Sutskever, I."}, {"id": "a_9", "name": "Vinyals, O."}],
+    "venue": "NeurIPS",
+    "year": 2014,
+    "keywords": ["seq2seq", "lstm", "encoder decoder", "nlp"],
+    "fos": [{"name": "Machine Learning", "w": 0.92}, {"name": "Natural Language Processing", "w": 0.88}],
+    "references": ["p_004"],
+    "n_citation": 32000
+  },
+  {
+    "id": "p_006",
+    "title": "Mamba: Linear-Time Sequence Modeling with Selective State Spaces",
+    "authors": [{"id": "a_10", "name": "Gu, A."}, {"id": "a_11", "name": "Dao, T."}],
+    "venue": "ICLR",
+    "year": 2024,
+    "keywords": ["mamba", "state space models", "linear time", "sequence modeling"],
+    "fos": [{"name": "Machine Learning", "w": 0.93}, {"name": "Deep Learning", "w": 0.89}],
+    "references": ["p_001", "p_002"],
+    "n_citation": 950
+  },
+  {
+    "id": "p_007",
+    "title": "Anomalous Paper on Suspicious Neural Dynamics",
+    "authors": [{"id": "a_12", "name": "Doe, J."}],
+    "venue": "Journal of Fast Publishing",
+    "year": 2023,
+    "keywords": ["neural dynamics", "speculative ML"],
+    "fos": [{"name": "Machine Learning", "w": 0.50}],
+    "references": ["p_008"],
+    "n_citation": 15
+  },
+  {
+    "id": "p_008",
+    "title": "Mutual Citation Booster in Modern Computing",
+    "authors": [{"id": "a_13", "name": "Smith, R."}],
+    "venue": "Journal of Fast Publishing",
+    "year": 2023,
+    "keywords": ["modern computing"],
+    "fos": [{"name": "Machine Learning", "w": 0.48}],
+    "references": ["p_007"],
+    "n_citation": 14
+  }
+]

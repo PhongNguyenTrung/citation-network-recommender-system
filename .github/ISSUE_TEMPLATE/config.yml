@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📖 Project Roadmap & Seminar Plan
+    url: https://github.com/PhongNguyenTrung/citation-network-recommender-system/blob/main/docs/seminar_plan.md
+    about: Review project objectives, evaluation metrics, and weekly roadmap.

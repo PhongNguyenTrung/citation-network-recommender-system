@@ -1,0 +1,31 @@
+dataset:
+  raw_path: "data/raw/dblp.v12.json"
+  sample_path: "data/sample/sample_papers.json"
+  processed_papers_path: "data/processed/papers_parquet"
+  processed_citations_path: "data/processed/citations_parquet"
+  tier: "tier1" # options: tier1 (sample/subset), tier2 (full 4.9M), tier3 (10M+)
+
+graph:
+  reset_probability: 0.15
+  tolerance: 0.01
+  max_iterations: 20
+
+als:
+  rank: 50
+  max_iter: 10
+  reg_param: 0.01
+  implicit_prefs: true
+  alpha: 40.0
+  cold_start_strategy: "drop"
+
+hybrid_ranking:
+  weights:
+    als: 0.5
+    pagerank: 0.3
+    recency: 0.2
+  recency_base_year: 2020
+  recency_decay: 0.1
+
+mlflow:
+  tracking_uri: "mlruns"
+  experiment_name: "citation_network_recommender"

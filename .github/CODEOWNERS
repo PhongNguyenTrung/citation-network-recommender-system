@@ -1,0 +1,11 @@
+# Global owners for this repository
+* @PhongNguyenTrung
+
+# Big Data pipelines and ML components
+/src/citation_network/recommender/ @PhongNguyenTrung
+/src/citation_network/graph/ @PhongNguyenTrung
+/src/citation_network/features/ @PhongNguyenTrung
+
+# Infrastructure and CI/CD
+/.github/workflows/ @PhongNguyenTrung
+/conf/ @PhongNguyenTrung
