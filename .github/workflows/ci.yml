@@ -76,6 +76,9 @@ jobs:
   secret-scan:
     name: Security & Secret Scan
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4

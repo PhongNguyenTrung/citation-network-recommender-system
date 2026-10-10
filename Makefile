@@ -1,4 +1,4 @@
-.PHONY: help install install-dev lint format typecheck test test-fast clean run-sample docker-build
+.PHONY: help install install-dev lint format typecheck test test-fast clean run-sample run-demo docker-build
 
 SHELL := /bin/bash
 PYTHON := python3
@@ -13,6 +13,7 @@ help:
 	@echo "  make test          - Run full pytest suite with coverage"
 	@echo "  make test-fast     - Run unit tests without coverage"
 	@echo "  make run-sample    - Execute pipeline on sample data"
+	@echo "  make run-demo      - Launch Streamlit interactive web application"
 	@echo "  make clean         - Remove cache, build and temporary files"
 
 install:
@@ -38,6 +39,9 @@ test:
 
 test-fast:
 	pytest tests/ -o addopts=""
+
+run-demo:
+	streamlit run streamlit_app/app.py
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +
