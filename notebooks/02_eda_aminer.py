@@ -40,7 +40,6 @@ except NameError:
     spark = SparkSessionManager.get_session("EDA-Citation-Network")
 
 print(f"✅ Spark Version: {spark.version}")
-print(f"✅ Master: {spark.sparkContext.master}")
 print(f"✅ Repo Root: {repo_root}")
 
 # Hỗ trợ hiển thị bảng biểu tương thích cả Databricks và Local Python
