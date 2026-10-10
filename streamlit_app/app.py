@@ -43,7 +43,7 @@ papers_df_raw = pd.DataFrame(papers_data)
 # Sidebar Settings
 st.sidebar.image(
     "https://img.shields.io/badge/Apache%20Spark-3.5%20%7C%20GraphFrames-orange",
-    use_container_width=True,
+    width="stretch",
 )
 st.sidebar.title("⚙️ Engine Controls")
 st.sidebar.markdown("**HPC Lab – CSE – HCMUT**")
@@ -174,7 +174,7 @@ with tab1:
                 "Final Score",
             ]
         ].head(5),
-        use_container_width=True,
+        width="stretch",
     )
 
     # Score Decomposition Chart
@@ -186,7 +186,7 @@ with tab1:
         barmode="stack",
         height=380,
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 # ==============================================================================
 # TAB 2: Research Gap Radar
@@ -226,7 +226,7 @@ with tab2:
     ]
     gaps_df = pd.DataFrame(gaps)
 
-    st.dataframe(gaps_df, use_container_width=True)
+    st.dataframe(gaps_df, width="stretch")
 
     fig_gap = px.scatter(
         gaps_df,
@@ -238,7 +238,7 @@ with tab2:
         title="Cross-Community Density vs Semantic Similarity (High Gap = Top Right Opportunity)",
         height=380,
     )
-    st.plotly_chart(fig_gap, use_container_width=True)
+    st.plotly_chart(fig_gap, width="stretch")
 
 # ==============================================================================
 # TAB 3: Rising Star Predictor
@@ -280,7 +280,7 @@ with tab3:
     )
 
     if not rising_df.empty:
-        st.dataframe(rising_df, use_container_width=True)
+        st.dataframe(rising_df, width="stretch")
         top_star = rising_df.iloc[0]
         st.success(
             f"🌟 **Top Emerging Breakthrough**: **{top_star['Title']}** ({top_star['Venue']}, {top_star['Year']}) "
@@ -325,7 +325,7 @@ with tab4:
 
     if mutual_rings:
         st.error(f"⚠️ Flagged {len(mutual_rings)} suspicious mutual citation loops:")
-        st.dataframe(pd.DataFrame(mutual_rings), use_container_width=True)
+        st.dataframe(pd.DataFrame(mutual_rings), width="stretch")
     else:
         st.success("No abnormal reciprocal citation cycles detected.")
 
@@ -406,7 +406,7 @@ with tab5:
         venue_df = pd.DataFrame(venues_results).sort_values(
             by="Target Match Score", ascending=False
         )
-        st.dataframe(venue_df, use_container_width=True)
+        st.dataframe(venue_df, width="stretch")
 
         fig_v = px.pie(
             venue_df,
@@ -416,6 +416,6 @@ with tab5:
             hole=0.4,
             height=350,
         )
-        st.plotly_chart(fig_v, use_container_width=True)
+        st.plotly_chart(fig_v, width="stretch")
     else:
         st.info("Please select at least one referenced paper to view venue recommendations.")
