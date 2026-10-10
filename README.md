@@ -70,8 +70,9 @@ citation-network-recommender-system/
 │   └── sample/
 │       └── sample_papers.json    # Lightweight mock AMiner dataset for testing
 ├── docs/
-│   ├── architecture.md           # System architecture & Mermaid flowcharts
-│   └── seminar_plan.md           # 9-week course seminar roadmap & curriculum alignment
+│   ├── architecture.md               # System architecture & Mermaid flowcharts
+│   ├── detailed_implementation_plan.md # 9-week detailed WBS, math formulas & benchmark
+│   └── seminar_plan.md               # Course seminar roadmap & Q&A defense
 ├── notebooks/                    # EDA, demonstration & Databricks export notebooks
 ├── src/
 │   └── citation_network/
@@ -144,7 +145,16 @@ Place downloaded dataset files into `data/raw/` (ignored by git to prevent commi
 
 ---
 
-## ☁️ Databricks Deployment
+## 💻 Local PySpark Execution & Optimization
+
+The platform is engineered to execute directly on local developer workstations and lab machines without cloud dependencies:
+- **Zero-Cloud Requirement**: Runs seamlessly on local multi-core CPUs via `local[*]`.
+- **Memory Optimization**: Employs `KryoSerializer`, explicit schema definitions, partition tuning (`spark.sql.shuffle.partitions = 8-16` for development), and iterative graph checkpointing.
+- **Detailed Roadmap & Formulations**: See comprehensive guide in [docs/detailed_implementation_plan.md](docs/detailed_implementation_plan.md).
+
+---
+
+## ☁️ Optional: Databricks Deployment
 
 1. Create a cluster on **Databricks Community Edition** (or Databricks on AWS/Azure/GCP).
 2. Configure cluster using settings from [conf/databricks/cluster_config.json](conf/databricks/cluster_config.json):

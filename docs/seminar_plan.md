@@ -4,7 +4,10 @@
 > **Môn học:** Big Data | **HPC Lab – CSE – HCMUT**
 > **Topic:** Recommender Systems (Topic 14) + Graph Analytics (Topic 7)
 > **Domain đã chốt:** 📚 Citation Network – "Swiss Army Knife" Platform
-> **Trạng thái:** 🟢 Đã chốt hướng – đang lên kế hoạch chi tiết
+> **Trạng thái:** 🟢 Đã chốt hướng – đang lên kế hoạch chi tiết  
+> **Tài liệu liên quan:**
+> - 📘 [Kế Hoạch Triển Khai Chi Tiết (Detailed Implementation Plan)](detailed_implementation_plan.md)
+> - 🏛️ [Kiến Trúc Kỹ Thuật Hệ Thống (System Architecture)](architecture.md)
 
 ---
 
