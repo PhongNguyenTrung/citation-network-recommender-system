@@ -38,7 +38,7 @@ def test_clean_citations_filtering(sample_data_path):
         assert cleaned_citations.count() <= raw_citations_df.count()
 
         # Both src and dst must exist in papers_df
-        valid_ids = set([row.id for row in papers_df.select("id").collect()])
+        valid_ids = {row.id for row in papers_df.select("id").collect()}
         for row in cleaned_citations.collect():
             assert row.src in valid_ids
             assert row.dst in valid_ids

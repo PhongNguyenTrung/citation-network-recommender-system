@@ -4,8 +4,6 @@ Handles schema enforcement, graph edge sanitization, Snappy-compressed Parquet e
 and implicit user-item interaction matrix generation for Spark MLlib ALS.
 """
 
-from typing import Any
-
 import pyspark.sql.functions as F
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.window import Window
