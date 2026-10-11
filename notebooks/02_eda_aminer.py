@@ -66,9 +66,7 @@ sample_path = next((p for p in data_candidates if os.path.exists(p)), data_candi
 ingestion = DataIngestionPipeline(spark)
 papers_df, citations_df = ingestion.process(sample_path)
 
-# Caching DataFrames để tăng tốc tối đa các phép toán lặp và tổng hợp tiếp theo
-papers_df.cache()
-citations_df.cache()
+# Caching không cần thiết trên Databricks Serverless do compute tự động tối ưu hóa query plan
 
 n_papers = papers_df.count()
 n_edges = citations_df.count()
@@ -120,7 +118,7 @@ degree_profile_df = (
     .fillna({"in_degree": 0, "out_degree": 0})
 )
 
-degree_profile_df.cache()
+
 
 print("--- Top bài báo có In-Degree cao nhất trong mạng ---")
 display(
@@ -200,7 +198,7 @@ citation_lags_df = (
     .withColumn("citation_lag", F.col("src_year") - F.col("dst_year"))
 )
 
-citation_lags_df.cache()
+
 
 print("--- Thống kê độ trễ trích dẫn (Citation Lag) ---")
 display(
