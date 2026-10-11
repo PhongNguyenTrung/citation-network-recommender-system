@@ -8,6 +8,7 @@ from typing import Any
 
 import pyspark.sql.functions as F
 from pyspark.sql import DataFrame
+from pyspark.sql.window import Window
 
 
 class CommunityDetector:
@@ -66,7 +67,7 @@ class CommunityDetector:
 
             # Pick most frequent label for each node (tie-break with min)
             w = F.row_number().over(
-                F.Window.partitionBy("id").orderBy(F.col("count").desc(), F.col("community").asc())
+                Window.partitionBy("id").orderBy(F.col("count").desc(), F.col("community").asc())
             )
             labels = (
                 neighbor_labels.withColumn("rn", w)
