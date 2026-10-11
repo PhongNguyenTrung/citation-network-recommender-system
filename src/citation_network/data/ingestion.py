@@ -85,9 +85,7 @@ class DataIngestionPipeline:
         """Load DataFrame from Parquet directory."""
         return self.spark.read.parquet(path)
 
-    def create_interactions_df(
-        self, papers_df: DataFrame, citations_df: DataFrame
-    ) -> DataFrame:
+    def create_interactions_df(self, papers_df: DataFrame, citations_df: DataFrame) -> DataFrame:
         """Construct implicit feedback interaction matrix for MLlib ALS collaborative filtering.
 
         Derives user-item pairs (author_id -> cited_paper_id) where a citation acts as
@@ -103,9 +101,7 @@ class DataIngestionPipeline:
             )
             .select(
                 F.col("src_paper"),
-                F.coalesce(F.col("author_struct.id"), F.col("author_struct.name")).alias(
-                    "user_id"
-                ),
+                F.coalesce(F.col("author_struct.id"), F.col("author_struct.name")).alias("user_id"),
             )
             .filter(F.col("user_id").isNotNull())
         )
@@ -157,9 +153,7 @@ class DataIngestionPipeline:
             .select("user_idx", "item_idx", "rating", "user_id", "item_id")
         )
 
-    def process(
-        self, raw_path: str, clean_edges: bool = True
-    ) -> tuple[DataFrame, DataFrame]:
+    def process(self, raw_path: str, clean_edges: bool = True) -> tuple[DataFrame, DataFrame]:
         """End-to-end ingestion returning (papers_df, citations_df).
 
         Args:
