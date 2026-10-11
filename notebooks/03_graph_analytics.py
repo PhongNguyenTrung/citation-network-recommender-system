@@ -31,9 +31,7 @@ for root in possible_roots:
 else:
     repo_root = os.path.abspath("..")
 
-try:
-    spark
-except NameError:
+if "spark" not in globals():
     from citation_network.config.spark import SparkSessionManager
 
     spark = SparkSessionManager.get_session("Graph-Analytics-Core")
@@ -42,7 +40,8 @@ print(f"✅ Spark Version: {spark.version}")
 print(f"✅ Repo Root: {repo_root}")
 
 if "display" not in globals():
-    display = lambda df: df.show(20, truncate=False) if hasattr(df, "show") else print(df)
+    def display(df):
+        return df.show(20, truncate=False) if hasattr(df, "show") else print(df)
 
 # COMMAND ----------
 # MAGIC %md
@@ -116,7 +115,9 @@ print(f"📈 Hệ số tương quan hạng Spearman (PageRank ⟷ Citations): {s
 if spearman_r > 0.6:
     print("✅ Mạng lưới có tính nhất quán cao: Uy tín ngẫu nhiên tương quan mạnh với số trích dẫn.")
 else:
-    print("ℹ️ PageRank phát hiện các bài báo có vị trí chiến lược trên đồ thị vượt trội so với số trích dẫn thô.")
+    print(
+        "ℹ️ PageRank phát hiện các bài báo có vị trí chiến lược trên đồ thị vượt trội so với số trích dẫn thô."
+    )
 
 # COMMAND ----------
 # MAGIC %md
@@ -124,7 +125,9 @@ else:
 # MAGIC Giả lập lịch sử đọc gồm 2 bài báo hạt giống:
 
 # COMMAND ----------
-sample_seed_ids = [row.id for row in papers_with_pr.sort(F.col("global_pagerank").desc()).limit(2).collect()]
+sample_seed_ids = [
+    row.id for row in papers_with_pr.sort(F.col("global_pagerank").desc()).limit(2).collect()
+]
 print(f"🎯 Seed papers lịch sử đọc: {sample_seed_ids}")
 
 ppr_df = pr_analyzer.run_personalized_pagerank(
@@ -199,4 +202,8 @@ anomalies_df = MotifAnalyzer.detect_pagerank_anomalies(
 )
 
 print("--- Bảng kiểm tra Anomaly Ratio của các bài báo ---")
-display(anomalies_df.select("id", "title", "venue", "n_citation", "global_pagerank", "anomaly_ratio", "verdict").limit(10))
+display(
+    anomalies_df.select(
+        "id", "title", "venue", "n_citation", "global_pagerank", "anomaly_ratio", "verdict"
+    ).limit(10)
+)

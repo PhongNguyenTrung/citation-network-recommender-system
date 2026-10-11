@@ -71,7 +71,9 @@ class PageRankAnalyzer:
             norm_weights = [1.0 / num_seeds] * num_seeds
         else:
             w_sum = sum(weights)
-            norm_weights = [w / w_sum for w in weights] if w_sum > 0 else [1.0 / num_seeds] * num_seeds
+            norm_weights = (
+                [w / w_sum for w in weights] if w_sum > 0 else [1.0 / num_seeds] * num_seeds
+            )
 
         # Single seed with GraphFrames
         if self.graph is not None and hasattr(self.graph, "pageRank") and num_seeds == 1:
@@ -162,9 +164,13 @@ class PageRankAnalyzer:
                 F.coalesce(
                     F.when(
                         F.col("id").isin(seed_paper_ids),
-                        F.create_map([F.lit(k) for item in seed_dict.items() for k in [item[0], F.lit(item[1])]])[
-                            F.col("id")
-                        ],
+                        F.create_map(
+                            [
+                                F.lit(k)
+                                for item in seed_dict.items()
+                                for k in [item[0], F.lit(item[1])]
+                            ]
+                        )[F.col("id")],
                     ),
                     F.lit(0.0),
                 ).cast("double"),
@@ -181,7 +187,10 @@ class PageRankAnalyzer:
             # Contributions from in-neighbors: rank(u) / out_degree(u)
             contributions = (
                 edges_with_out.join(ranks.withColumnRenamed("id", "src"), on="src", how="inner")
-                .select(F.col("dst").alias("id"), (F.col("score") / F.col("out_degree")).alias("contrib"))
+                .select(
+                    F.col("dst").alias("id"),
+                    (F.col("score") / F.col("out_degree")).alias("contrib"),
+                )
                 .groupBy("id")
                 .agg(F.sum("contrib").alias("incoming"))
             )
@@ -192,9 +201,10 @@ class PageRankAnalyzer:
                 .fillna({"incoming": 0.0})
                 .select(
                     "id",
-                    ((F.lit(1.0 - damping) * F.col("teleport")) + (F.lit(damping) * F.col("incoming"))).alias(
-                        "score"
-                    ),
+                    (
+                        (F.lit(1.0 - damping) * F.col("teleport"))
+                        + (F.lit(damping) * F.col("incoming"))
+                    ).alias("score"),
                 )
             )
 

@@ -93,7 +93,9 @@ class MotifAnalyzer:
             (F.col("n_citation") / F.lit(total_citations)).cast("double"),
         ).withColumn(
             "anomaly_ratio",
-            (F.col("global_pagerank") / (F.col("expected_pagerank") + F.lit(epsilon))).cast("double"),
+            (F.col("global_pagerank") / (F.col("expected_pagerank") + F.lit(epsilon))).cast(
+                "double"
+            ),
         )
 
         flagged = with_expected.withColumn(

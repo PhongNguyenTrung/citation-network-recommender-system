@@ -43,7 +43,9 @@ def test_pagerank_analyzer(sample_data_path):
 
         # Multi-seed Personalized PageRank
         seeds = ["p_001", "p_002"]
-        ppr = pr_analyzer.run_personalized_pagerank(seed_paper_ids=seeds, max_iter=5, weights=[0.7, 0.3])
+        ppr = pr_analyzer.run_personalized_pagerank(
+            seed_paper_ids=seeds, max_iter=5, weights=[0.7, 0.3]
+        )
         assert ppr.count() == papers_df.count()
         assert {"id", "ppr_score"}.issubset(set(ppr.columns))
 
@@ -76,7 +78,9 @@ def test_community_detection(sample_data_path):
         assert {"id", "community"}.issubset(set(communities.columns))
 
         bridges = CommunityDetector.compute_bridge_density(communities, citations_df)
-        assert {"comm_a", "comm_b", "bridge_citations", "bridge_density"}.issubset(set(bridges.columns))
+        assert {"comm_a", "comm_b", "bridge_citations", "bridge_density"}.issubset(
+            set(bridges.columns)
+        )
     finally:
         spark.stop()
 
@@ -101,6 +105,8 @@ def test_motif_and_cartel_analyzer(sample_data_path):
 
         anomalies = MotifAnalyzer.detect_pagerank_anomalies(papers_df, global_pr)
         assert anomalies.count() == papers_df.count()
-        assert {"id", "expected_pagerank", "anomaly_ratio", "verdict"}.issubset(set(anomalies.columns))
+        assert {"id", "expected_pagerank", "anomaly_ratio", "verdict"}.issubset(
+            set(anomalies.columns)
+        )
     finally:
         spark.stop()

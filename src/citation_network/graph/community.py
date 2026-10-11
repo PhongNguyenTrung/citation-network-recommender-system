@@ -48,7 +48,9 @@ class CommunityDetector:
         e_df = self.edges_df.select("src", "dst").distinct()
 
         # Undirected edges
-        undirected_edges = e_df.union(e_df.select(F.col("dst").alias("src"), F.col("src").alias("dst"))).distinct()
+        undirected_edges = e_df.union(
+            e_df.select(F.col("dst").alias("src"), F.col("src").alias("dst"))
+        ).distinct()
 
         # Initial label = node's own id
         labels = v_df.withColumn("community", F.col("id"))
@@ -111,16 +113,23 @@ class CommunityDetector:
         )
 
         # Community sizes
-        comm_sizes = (
-            communities_df.groupBy("community")
-            .agg(F.count("id").alias("size"))
-        )
+        comm_sizes = communities_df.groupBy("community").agg(F.count("id").alias("size"))
 
         bridges = (
             ordered_pairs.groupBy("comm_a", "comm_b")
             .agg(F.count("*").alias("bridge_citations"))
-            .join(comm_sizes.withColumnRenamed("community", "comm_a").withColumnRenamed("size", "size_a"), on="comm_a")
-            .join(comm_sizes.withColumnRenamed("community", "comm_b").withColumnRenamed("size", "size_b"), on="comm_b")
+            .join(
+                comm_sizes.withColumnRenamed("community", "comm_a").withColumnRenamed(
+                    "size", "size_a"
+                ),
+                on="comm_a",
+            )
+            .join(
+                comm_sizes.withColumnRenamed("community", "comm_b").withColumnRenamed(
+                    "size", "size_b"
+                ),
+                on="comm_b",
+            )
             .withColumn(
                 "bridge_density",
                 F.col("bridge_citations") / (F.col("size_a") * F.col("size_b")),
