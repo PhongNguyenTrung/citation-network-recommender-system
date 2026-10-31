@@ -5,6 +5,8 @@ from typing import Any
 import pyspark.sql.functions as F
 from pyspark.sql import DataFrame
 
+from citation_network.graph.motif import MotifAnalyzer
+
 
 class PredatoryRingDetector:
     """Detects fraudulent reciprocal citation rings and anomalous PageRank inflations."""
@@ -25,20 +27,9 @@ class PredatoryRingDetector:
 
     def detect_pagerank_anomalies(self, anomaly_ratio_threshold: float = 3.0) -> DataFrame:
         """Flag papers whose PageRank score is vastly disproportionate to organic citation count."""
-        total_citations = self.papers_df.select(F.sum("n_citation")).collect()[0][0] or 1
-
-        scored = (
-            self.pagerank_df.join(self.papers_df, "id")
-            .withColumn(
-                "expected_pr",
-                (F.col("n_citation") / float(total_citations)) + 1e-6,
-            )
-            .withColumn(
-                "anomaly_ratio",
-                F.col("global_pagerank") / F.col("expected_pr"),
-            )
-            .filter(F.col("anomaly_ratio") > anomaly_ratio_threshold)
-        )
+        scored = MotifAnalyzer.detect_pagerank_anomalies(
+            self.papers_df, self.pagerank_df, anomaly_threshold=anomaly_ratio_threshold
+        ).filter(F.col("anomaly_ratio") >= anomaly_ratio_threshold)
 
         return scored.select(
             "id",

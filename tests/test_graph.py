@@ -187,3 +187,56 @@ def test_checkpointed_graph_algorithms_match_lazy(sample_data_path, tmp_path):
         assert run_dirs == ["lpa", "pagerank", "pagerank"]
     finally:
         spark.stop()
+
+
+def test_lpa_keeps_isolated_vertices():
+    spark = SparkSessionManager().build()
+    try:
+        vertices = spark.createDataFrame([("a",), ("b",), ("c",), ("z",)], ["id"])
+        edges = spark.createDataFrame([("a", "b"), ("b", "c")], ["src", "dst"])
+
+        for max_iter in (0, 1, 3):
+            communities = {
+                row["id"]: row["community"]
+                for row in CommunityDetector(vertices_df=vertices, edges_df=edges)
+                .run_lpa(max_iter=max_iter)
+                .collect()
+            }
+            assert set(communities) == {"a", "b", "c", "z"}
+            assert communities["z"] == "z"
+    finally:
+        spark.stop()
+
+
+def test_pagerank_anomalies_ignore_uncited_papers_without_in_links():
+    spark = SparkSessionManager().build()
+    try:
+        papers = spark.createDataFrame(
+            [
+                ("organic_1", "t", "v", 2020, 100),
+                ("organic_2", "t", "v", 2020, 100),
+                ("uncited", "t", "v", 2020, 0),  # no in-links: PageRank sits at teleport floor
+                ("boosted", "t", "v", 2020, 0),  # high PageRank without organic citations
+            ],
+            ["id", "title", "venue", "year", "n_citation"],
+        )
+        pagerank = spark.createDataFrame(
+            [("organic_1", 0.3), ("organic_2", 0.3), ("uncited", 0.05), ("boosted", 0.3)],
+            ["id", "global_pagerank"],
+        )
+
+        result = {
+            row["id"]: row
+            for row in MotifAnalyzer.detect_pagerank_anomalies(papers, pagerank).collect()
+        }
+
+        assert result["uncited"]["anomaly_ratio"] == 0.0
+        assert result["uncited"]["verdict"].startswith("✅")
+        assert result["organic_1"]["verdict"].startswith("✅")
+        assert result["boosted"]["anomaly_ratio"] > 3.0
+        assert result["boosted"]["verdict"].startswith("🚨")
+
+        with pytest.raises(ValueError):
+            MotifAnalyzer.detect_pagerank_anomalies(papers, pagerank, smoothing=0)
+    finally:
+        spark.stop()
