@@ -6,9 +6,16 @@ import pyspark.sql.functions as F
 from pyspark.sql import DataFrame
 from pyspark.sql.window import Window
 
+from citation_network.utils.checkpoint import LineageCheckpointer
+
 
 class PageRankAnalyzer:
-    """Executes Global PageRank and Personalized PageRank on citation graphs with native PySpark fallback."""
+    """Executes Global PageRank and Personalized PageRank on citation graphs with native PySpark fallback.
+
+    Set `checkpoint_dir` (e.g. a Unity Catalog Volume path on Databricks) when running the native
+    engine on large graphs: ranks are materialized every `checkpoint_interval` iterations to keep
+    the query plan from growing with each iteration.
+    """
 
     def __init__(
         self,
@@ -17,10 +24,14 @@ class PageRankAnalyzer:
         edges_df: DataFrame | None = None,
         reset_prob: float = 0.15,
         tol: float = 0.01,
+        checkpoint_dir: str | None = None,
+        checkpoint_interval: int = 5,
     ):
         self.graph = graph
         self.reset_prob = reset_prob
         self.tol = tol
+        self.checkpoint_dir = checkpoint_dir
+        self.checkpoint_interval = checkpoint_interval
 
         if graph is not None and hasattr(graph, "vertices") and hasattr(graph, "edges"):
             self.vertices_df = graph.vertices
@@ -179,11 +190,16 @@ class PageRankAnalyzer:
             base_val = 1.0 / n_vertices
             teleport_df = v_df.withColumn("teleport", F.lit(base_val).cast("double"))
 
+        # Loop-invariant inputs are materialized once so each iteration doesn't recompute them
+        ckpt = LineageCheckpointer(self.checkpoint_dir, "pagerank", self.checkpoint_interval)
+        edges_with_out = ckpt.materialize(edges_with_out, "edges")
+        teleport_df = ckpt.materialize(teleport_df, "teleport")
+
         # Initialize ranks
         ranks = teleport_df.select("id", F.col("teleport").alias("score"))
 
         # Power iteration
-        for _ in range(max_iter):
+        for iteration in range(1, max_iter + 1):
             # Contributions from in-neighbors: rank(u) / out_degree(u)
             contributions = (
                 edges_with_out.join(ranks.withColumnRenamed("id", "src"), on="src", how="inner")
@@ -207,6 +223,7 @@ class PageRankAnalyzer:
                     ).alias("score"),
                 )
             )
+            ranks = ckpt.maybe_checkpoint(ranks, iteration, "ranks")
 
         return ranks
 

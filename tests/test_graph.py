@@ -1,11 +1,14 @@
 """Unit tests for graph analytics core: PageRank, Community Detection, and Motif Finding."""
 
+import pytest
+
 from citation_network.config.spark import SparkSessionManager
 from citation_network.data.ingestion import DataIngestionPipeline
 from citation_network.graph.builder import CitationGraphBuilder
 from citation_network.graph.community import CommunityDetector
 from citation_network.graph.motif import MotifAnalyzer
 from citation_network.graph.pagerank import PageRankAnalyzer, compute_spearman_correlation
+from citation_network.utils.checkpoint import LineageCheckpointer
 
 
 def test_graph_builder(sample_data_path):
@@ -108,5 +111,79 @@ def test_motif_and_cartel_analyzer(sample_data_path):
         assert {"id", "expected_pagerank", "anomaly_ratio", "verdict"}.issubset(
             set(anomalies.columns)
         )
+    finally:
+        spark.stop()
+
+
+def test_lineage_checkpointer_disabled_is_noop():
+    ckpt = LineageCheckpointer(None, "pagerank")
+    sentinel = object()
+    assert not ckpt.enabled
+    assert ckpt.materialize(sentinel, "edges") is sentinel
+    assert ckpt.maybe_checkpoint(sentinel, 5, "ranks") is sentinel
+
+    with pytest.raises(ValueError):
+        LineageCheckpointer("/tmp/ckpt", "pagerank", interval=0)
+
+    # Each run gets an isolated directory so earlier lazy results are never overwritten
+    assert (
+        LineageCheckpointer("/tmp/ckpt", "pagerank").run_dir
+        != LineageCheckpointer("/tmp/ckpt", "pagerank").run_dir
+    )
+
+
+def test_checkpointed_graph_algorithms_match_lazy(sample_data_path, tmp_path):
+    spark_mgr = SparkSessionManager()
+    spark = spark_mgr.build()
+    try:
+        pipeline = DataIngestionPipeline(spark)
+        papers_df, citations_df = pipeline.process(sample_data_path)
+        ckpt_dir = str(tmp_path / "ckpt")
+
+        def as_dict(df, value_col):
+            return {row["id"]: row[value_col] for row in df.collect()}
+
+        lazy_pr = PageRankAnalyzer(vertices_df=papers_df, edges_df=citations_df)
+        ckpt_pr = PageRankAnalyzer(
+            vertices_df=papers_df,
+            edges_df=citations_df,
+            checkpoint_dir=ckpt_dir,
+            checkpoint_interval=2,
+        )
+
+        expected_global = as_dict(lazy_pr.run_global_pagerank(max_iter=5), "global_pagerank")
+        actual_global = as_dict(ckpt_pr.run_global_pagerank(max_iter=5), "global_pagerank")
+        assert actual_global.keys() == expected_global.keys()
+        for paper_id, score in expected_global.items():
+            assert actual_global[paper_id] == pytest.approx(score, abs=1e-12)
+
+        seeds = ["p_001", "p_002"]
+        expected_ppr = as_dict(
+            lazy_pr.run_personalized_pagerank(seeds, max_iter=5, weights=[0.7, 0.3]), "ppr_score"
+        )
+        actual_ppr = as_dict(
+            ckpt_pr.run_personalized_pagerank(seeds, max_iter=5, weights=[0.7, 0.3]), "ppr_score"
+        )
+        for paper_id, score in expected_ppr.items():
+            assert actual_ppr[paper_id] == pytest.approx(score, abs=1e-12)
+
+        expected_lpa = as_dict(
+            CommunityDetector(vertices_df=papers_df, edges_df=citations_df).run_lpa(max_iter=3),
+            "community",
+        )
+        actual_lpa = as_dict(
+            CommunityDetector(
+                vertices_df=papers_df,
+                edges_df=citations_df,
+                checkpoint_dir=ckpt_dir,
+                checkpoint_interval=1,
+            ).run_lpa(max_iter=3),
+            "community",
+        )
+        assert actual_lpa == expected_lpa
+
+        # Two PageRank runs + one LPA run, each in its own directory
+        run_dirs = sorted(p.name.split("-")[0] for p in (tmp_path / "ckpt").iterdir())
+        assert run_dirs == ["lpa", "pagerank", "pagerank"]
     finally:
         spark.stop()
