@@ -1,50 +1,236 @@
-"""PageRank analytics: Global influence and Personalized PageRank."""
+"""PageRank analytics: Global influence, Multi-seed Personalized PageRank, and validation metrics."""
 
 from typing import Any
 
 import pyspark.sql.functions as F
 from pyspark.sql import DataFrame
+from pyspark.sql.window import Window
 
 
 class PageRankAnalyzer:
-    """Executes Global PageRank and Personalized PageRank on citation graphs."""
+    """Executes Global PageRank and Personalized PageRank on citation graphs with native PySpark fallback."""
 
-    def __init__(self, graph: Any, reset_prob: float = 0.15, tol: float = 0.01):
+    def __init__(
+        self,
+        graph: Any = None,
+        vertices_df: DataFrame | None = None,
+        edges_df: DataFrame | None = None,
+        reset_prob: float = 0.15,
+        tol: float = 0.01,
+    ):
         self.graph = graph
         self.reset_prob = reset_prob
         self.tol = tol
 
+        if graph is not None and hasattr(graph, "vertices") and hasattr(graph, "edges"):
+            self.vertices_df = graph.vertices
+            self.edges_df = graph.edges
+        else:
+            self.vertices_df = vertices_df
+            self.edges_df = edges_df
+
     def run_global_pagerank(self, max_iter: int = 20) -> DataFrame:
-        """Computes global PageRank score for each paper node."""
-        results = self.graph.pageRank(
-            resetProbability=self.reset_prob,
-            tol=self.tol,
-            maxIter=max_iter,
-        )
-        return results.vertices.select(
-            F.col("id"),
-            F.col("pagerank").alias("global_pagerank"),
+        """Computes global PageRank score for each paper node.
+
+        Uses GraphFrames if available, otherwise executes distributed power iteration.
+        """
+        if self.graph is not None and hasattr(self.graph, "pageRank"):
+            results = self.graph.pageRank(
+                resetProbability=self.reset_prob,
+                tol=self.tol,
+                maxIter=max_iter,
+            )
+            return results.vertices.select(
+                F.col("id"),
+                F.col("pagerank").alias("global_pagerank"),
+            )
+
+        # Native distributed PySpark power iteration fallback
+        return self._run_native_pagerank(max_iter=max_iter, seed_paper_ids=None).withColumnRenamed(
+            "score", "global_pagerank"
         )
 
     def run_personalized_pagerank(
         self,
         seed_paper_ids: list[str],
         max_iter: int = 15,
+        weights: list[float] | None = None,
     ) -> DataFrame:
-        """Personalized PageRank biased towards seed papers user has read/cited."""
+        """Personalized PageRank biased towards seed papers a researcher has read or cited.
+
+        Supports multi-seed personalization by aggregating individual seed walk distributions.
+        """
         if not seed_paper_ids:
             return self.run_global_pagerank(max_iter=max_iter).withColumnRenamed(
                 "global_pagerank", "ppr_score"
             )
 
-        # GraphFrames supports sourceId parameter for Personalized PageRank
-        primary_source = seed_paper_ids[0]
-        results = self.graph.pageRank(
-            resetProbability=self.reset_prob,
-            maxIter=max_iter,
-            sourceId=primary_source,
+        # Normalize weights
+        num_seeds = len(seed_paper_ids)
+        if weights is None or len(weights) != num_seeds:
+            norm_weights = [1.0 / num_seeds] * num_seeds
+        else:
+            w_sum = sum(weights)
+            norm_weights = (
+                [w / w_sum for w in weights] if w_sum > 0 else [1.0 / num_seeds] * num_seeds
+            )
+
+        # Single seed with GraphFrames
+        if self.graph is not None and hasattr(self.graph, "pageRank") and num_seeds == 1:
+            results = self.graph.pageRank(
+                resetProbability=self.reset_prob,
+                maxIter=max_iter,
+                sourceId=seed_paper_ids[0],
+            )
+            return results.vertices.select(
+                F.col("id"),
+                F.col("pagerank").alias("ppr_score"),
+            )
+
+        # Multi-seed with GraphFrames
+        if self.graph is not None and hasattr(self.graph, "pageRank"):
+            combined_df = None
+            for seed_id, weight in zip(seed_paper_ids, norm_weights, strict=False):
+                single_res = self.graph.pageRank(
+                    resetProbability=self.reset_prob,
+                    maxIter=max_iter,
+                    sourceId=seed_id,
+                ).vertices.select(
+                    F.col("id"),
+                    (F.col("pagerank") * F.lit(weight)).alias("weighted_ppr"),
+                )
+
+                if combined_df is None:
+                    combined_df = single_res
+                else:
+                    combined_df = (
+                        combined_df.join(single_res, on="id", how="outer")
+                        .fillna({"weighted_ppr": 0.0})
+                        .withColumn(
+                            "weighted_ppr",
+                            F.coalesce(combined_df["weighted_ppr"], F.lit(0.0))
+                            + F.coalesce(single_res["weighted_ppr"], F.lit(0.0)),
+                        )
+                    )
+
+            if combined_df is not None:
+                return combined_df.withColumnRenamed("weighted_ppr", "ppr_score")
+
+        # Native distributed PySpark multi-seed power iteration
+        return self._run_native_pagerank(
+            max_iter=max_iter, seed_paper_ids=seed_paper_ids, weights=norm_weights
+        ).withColumnRenamed("score", "ppr_score")
+
+    def _run_native_pagerank(
+        self,
+        max_iter: int = 15,
+        seed_paper_ids: list[str] | None = None,
+        weights: list[float] | None = None,
+    ) -> DataFrame:
+        """Pure Spark SQL distributed PageRank algorithm using power iteration.
+
+        Ensures 100% functionality on environments without the GraphFrames JAR.
+        """
+        if self.vertices_df is None or self.edges_df is None:
+            raise ValueError("Vertices and edges DataFrames must be provided for native PageRank.")
+
+        v_df = self.vertices_df.select("id").distinct()
+        e_df = self.edges_df.select("src", "dst").distinct()
+
+        n_vertices = v_df.count()
+        if n_vertices == 0:
+            return v_df.withColumn("score", F.lit(0.0))
+
+        damping = 1.0 - self.reset_prob
+
+        # Out-degree for each source vertex
+        out_degrees = (
+            e_df.groupBy("src")
+            .agg(F.count("dst").alias("out_degree"))
+            .filter(F.col("out_degree") > 0)
         )
-        return results.vertices.select(
-            F.col("id"),
-            F.col("pagerank").alias("ppr_score"),
-        )
+
+        edges_with_out = e_df.join(out_degrees, on="src", how="inner")
+
+        # Setup teleportation / personalization vector
+        if seed_paper_ids:
+            num_seeds = len(seed_paper_ids)
+            seed_w = weights if weights else [1.0 / num_seeds] * num_seeds
+            seed_dict = dict(zip(seed_paper_ids, seed_w, strict=False))
+
+            # Base jump vector
+            teleport_df = v_df.withColumn(
+                "teleport",
+                F.coalesce(
+                    F.when(
+                        F.col("id").isin(seed_paper_ids),
+                        F.create_map(
+                            [
+                                F.lit(k)
+                                for item in seed_dict.items()
+                                for k in [item[0], F.lit(item[1])]
+                            ]
+                        )[F.col("id")],
+                    ),
+                    F.lit(0.0),
+                ).cast("double"),
+            )
+        else:
+            base_val = 1.0 / n_vertices
+            teleport_df = v_df.withColumn("teleport", F.lit(base_val).cast("double"))
+
+        # Initialize ranks
+        ranks = teleport_df.select("id", F.col("teleport").alias("score"))
+
+        # Power iteration
+        for _ in range(max_iter):
+            # Contributions from in-neighbors: rank(u) / out_degree(u)
+            contributions = (
+                edges_with_out.join(ranks.withColumnRenamed("id", "src"), on="src", how="inner")
+                .select(
+                    F.col("dst").alias("id"),
+                    (F.col("score") / F.col("out_degree")).alias("contrib"),
+                )
+                .groupBy("id")
+                .agg(F.sum("contrib").alias("incoming"))
+            )
+
+            # Updated rank = (1 - d) * teleport + d * incoming
+            ranks = (
+                teleport_df.join(contributions, on="id", how="left")
+                .fillna({"incoming": 0.0})
+                .select(
+                    "id",
+                    (
+                        (F.lit(1.0 - damping) * F.col("teleport"))
+                        + (F.lit(damping) * F.col("incoming"))
+                    ).alias("score"),
+                )
+            )
+
+        return ranks
+
+
+def compute_spearman_correlation(df: DataFrame, col1: str, col2: str) -> float:
+    """Computes Spearman's rank correlation coefficient between two numeric columns.
+
+    Measures monotonic relationship between graph PageRank prestige and raw citation count.
+    Formula: r_s = 1 - (6 * sum(d_i^2)) / (n * (n^2 - 1))
+    """
+    valid_df = df.filter(F.col(col1).isNotNull() & F.col(col2).isNotNull())
+    n = valid_df.count()
+    if n <= 1:
+        return 0.0
+
+    w1 = Window.orderBy(F.col(col1).asc())
+    w2 = Window.orderBy(F.col(col2).asc())
+
+    ranked_df = (
+        valid_df.withColumn("rank1", F.row_number().over(w1).cast("double"))
+        .withColumn("rank2", F.row_number().over(w2).cast("double"))
+        .withColumn("d_squared", (F.col("rank1") - F.col("rank2")) ** 2)
+    )
+
+    sum_d_sq = ranked_df.agg(F.sum("d_squared")).collect()[0][0] or 0.0
+    spearman = 1.0 - (6.0 * float(sum_d_sq)) / (n * (n**2 - 1.0))
+    return round(float(spearman), 4)
