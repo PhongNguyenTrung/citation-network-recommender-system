@@ -37,7 +37,7 @@ try:
 except NameError:
     from citation_network.config.spark import SparkSessionManager
 
-    spark = SparkSessionManager.get_session("EDA-Citation-Network")
+    spark = SparkSessionManager().build()
 
 print(f"✅ Spark Version: {spark.version}")
 print(f"✅ Repo Root: {repo_root}")

@@ -34,7 +34,7 @@ else:
 if "spark" not in globals():
     from citation_network.config.spark import SparkSessionManager
 
-    spark = SparkSessionManager.get_session("Graph-Analytics-Core")
+    spark = SparkSessionManager().build()
 
 print(f"✅ Spark Version: {spark.version}")
 print(f"✅ Repo Root: {repo_root}")
