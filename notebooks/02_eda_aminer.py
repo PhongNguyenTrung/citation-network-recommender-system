@@ -56,12 +56,14 @@ from pyspark.sql.window import Window
 
 from citation_network.data.ingestion import DataIngestionPipeline
 
-# Tìm đường dẫn dataset mẫu
+# Tìm đường dẫn dataset (ưu tiên Tier 1 benchmark dataset nếu có)
 data_candidates = [
+    os.path.join(repo_root, "data", "sample", "tier1_papers.json"),
+    "data/sample/tier1_papers.json",
     os.path.join(repo_root, "data", "sample", "sample_papers.json"),
     "data/sample/sample_papers.json",
 ]
-sample_path = next((p for p in data_candidates if os.path.exists(p)), data_candidates[0])
+sample_path = next((p for p in data_candidates if os.path.exists(p)), data_candidates[-1])
 
 ingestion = DataIngestionPipeline(spark)
 papers_df, citations_df = ingestion.process(sample_path)

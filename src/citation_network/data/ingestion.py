@@ -1,7 +1,12 @@
-"""Ingestion and transformation pipeline for academic citation datasets."""
+"""Ingestion and transformation pipeline for academic citation datasets.
+
+Handles schema enforcement, graph edge sanitization, Snappy-compressed Parquet export,
+and implicit user-item interaction matrix generation for Spark MLlib ALS.
+"""
 
 import pyspark.sql.functions as F
 from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql.window import Window
 
 from .schemas import get_paper_schema
 
@@ -14,7 +19,7 @@ class DataIngestionPipeline:
         self.schema = get_paper_schema()
 
     def load_raw_papers(self, file_path: str, multiline: bool = True) -> DataFrame:
-        """Load JSON records using explicit schema."""
+        """Load JSON records using explicit schema to avoid expensive schema inference."""
         return (
             self.spark.read.schema(self.schema)
             .option("multiline", str(multiline).lower())
@@ -22,7 +27,7 @@ class DataIngestionPipeline:
         )
 
     def extract_papers_df(self, raw_df: DataFrame) -> DataFrame:
-        """Extract and clean paper attributes."""
+        """Extract and clean paper attributes with standardized defaults."""
         return raw_df.select(
             F.col("id").alias("id"),
             F.coalesce(F.col("title"), F.lit("Untitled")).alias("title"),
@@ -46,9 +51,120 @@ class DataIngestionPipeline:
             .distinct()
         )
 
-    def process(self, raw_path: str) -> tuple[DataFrame, DataFrame]:
-        """End-to-end ingestion returning (papers_df, citations_df)."""
+    def clean_citations_df(self, citations_df: DataFrame, papers_df: DataFrame) -> DataFrame:
+        """Filter out self-citations and dead/dangling edges referencing non-existent papers.
+
+        Ensures that both `src` and `dst` vertices exist in `papers_df`, preventing
+        orphaned edges and vertex lookup failures in GraphFrames algorithms.
+        """
+        valid_ids = papers_df.select(F.col("id").alias("valid_id")).distinct()
+
+        return (
+            citations_df.filter(F.col("src") != F.col("dst"))
+            .join(valid_ids, citations_df.src == valid_ids.valid_id, "inner")
+            .drop("valid_id")
+            .join(valid_ids, citations_df.dst == valid_ids.valid_id, "inner")
+            .drop("valid_id")
+            .distinct()
+        )
+
+    def save_as_parquet(
+        self,
+        df: DataFrame,
+        output_path: str,
+        partition_by: list[str] | None = None,
+        mode: str = "overwrite",
+    ) -> None:
+        """Save DataFrame as optimized Snappy-compressed Parquet files."""
+        writer = df.write.mode(mode).option("compression", "snappy")
+        if partition_by:
+            writer = writer.partitionBy(*partition_by)
+        writer.parquet(output_path)
+
+    def load_parquet(self, path: str) -> DataFrame:
+        """Load DataFrame from Parquet directory."""
+        return self.spark.read.parquet(path)
+
+    def create_interactions_df(self, papers_df: DataFrame, citations_df: DataFrame) -> DataFrame:
+        """Construct implicit feedback interaction matrix for MLlib ALS collaborative filtering.
+
+        Derives user-item pairs (author_id -> cited_paper_id) where a citation acts as
+        an implicit preference signal. Falls back to paper_src -> paper_dst if author metadata is missing.
+        Maps string identifiers into dense integer indices (`user_idx`, `item_idx`) required by Spark ALS.
+        """
+        # 1. Trích xuất tác giả từ papers_df nếu có
+        authors_exploded = (
+            papers_df.filter(F.col("authors").isNotNull() & (F.size(F.col("authors")) > 0))
+            .select(
+                F.col("id").alias("src_paper"),
+                F.explode("authors").alias("author_struct"),
+            )
+            .select(
+                F.col("src_paper"),
+                F.coalesce(F.col("author_struct.id"), F.col("author_struct.name")).alias("user_id"),
+            )
+            .filter(F.col("user_id").isNotNull())
+        )
+
+        has_authors = authors_exploded.limit(1).count() > 0
+
+        if has_authors:
+            # Liên kết tác giả -> bài báo họ trích dẫn
+            raw_interactions = (
+                authors_exploded.join(
+                    citations_df, authors_exploded.src_paper == citations_df.src, "inner"
+                )
+                .select(
+                    F.col("user_id"),
+                    F.col("dst").alias("item_id"),
+                )
+                .groupBy("user_id", "item_id")
+                .agg(F.count("*").cast("float").alias("rating"))
+            )
+        else:
+            # Fallback: Coi paper_src như là user
+            raw_interactions = (
+                citations_df.select(
+                    F.col("src").alias("user_id"),
+                    F.col("dst").alias("item_id"),
+                )
+                .groupBy("user_id", "item_id")
+                .agg(F.lit(1.0).cast("float").alias("rating"))
+            )
+
+        # 2. Sinh dense integer indices cho ALS
+        user_window = Window.orderBy("user_id")
+        item_window = Window.orderBy("item_id")
+
+        user_mapping = (
+            raw_interactions.select("user_id")
+            .distinct()
+            .withColumn("user_idx", (F.row_number().over(user_window) - 1).cast("int"))
+        )
+        item_mapping = (
+            raw_interactions.select("item_id")
+            .distinct()
+            .withColumn("item_idx", (F.row_number().over(item_window) - 1).cast("int"))
+        )
+
+        return (
+            raw_interactions.join(user_mapping, "user_id", "inner")
+            .join(item_mapping, "item_id", "inner")
+            .select("user_idx", "item_idx", "rating", "user_id", "item_id")
+        )
+
+    def process(self, raw_path: str, clean_edges: bool = True) -> tuple[DataFrame, DataFrame]:
+        """End-to-end ingestion returning (papers_df, citations_df).
+
+        Args:
+            raw_path: Path to raw JSON dataset.
+            clean_edges: When True, eliminates dangling edges and self-citations.
+        """
         raw_df = self.load_raw_papers(raw_path)
         papers_df = self.extract_papers_df(raw_df)
         citations_df = self.extract_citations_df(raw_df)
+
+        if clean_edges:
+            citations_df = self.clean_citations_df(citations_df, papers_df)
+
         return papers_df, citations_df
