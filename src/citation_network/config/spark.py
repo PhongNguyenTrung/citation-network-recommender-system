@@ -44,5 +44,8 @@ class SparkSessionManager:
 
         spark = builder.getOrCreate()
         log_level = self.config.get("log_level", "WARN")
-        spark.sparkContext.setLogLevel(log_level)
+        try:
+            spark.sparkContext.setLogLevel(log_level)
+        except Exception:
+            pass
         return spark
