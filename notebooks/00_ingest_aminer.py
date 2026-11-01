@@ -43,17 +43,28 @@ if "display" not in globals():
 
 ON_DATABRICKS = "DATABRICKS_RUNTIME_VERSION" in os.environ
 
-# Đường dẫn file thô và schema đích (catalog.schema) – sửa theo workspace của bạn
+# Schema đích (catalog.schema) và đường dẫn file thô – sửa theo workspace của bạn
+TARGET_SCHEMA = "workspace.default" if ON_DATABRICKS else "default"
 RAW_PATH = (
-    "/Volumes/workspace/default/raw/dblp.v12.json"
+    f"/Volumes/{TARGET_SCHEMA.replace('.', '/')}/raw/dblp.v12.json"
     if ON_DATABRICKS
     else os.path.join(repo_root, "data", "sample", "tier1_papers.json")
 )
-TARGET_SCHEMA = "workspace.default" if ON_DATABRICKS else "default"
+
+if ON_DATABRICKS:
+    # Tạo sẵn Volume chứa file thô (không làm gì nếu đã tồn tại)
+    spark.sql(f"CREATE VOLUME IF NOT EXISTS {TARGET_SCHEMA}.raw")
 
 print(f"✅ Spark Version: {spark.version}")
 print(f"📂 Raw path: {RAW_PATH}")
 print(f"🗄️ Target schema: {TARGET_SCHEMA}")
+
+if not os.path.exists(RAW_PATH):
+    raise FileNotFoundError(
+        f"Không tìm thấy file thô: {RAW_PATH}\n"
+        "→ Upload dblp.v12.json vào Volume: Catalog → workspace → default → raw → "
+        "'Upload to this volume', hoặc sửa RAW_PATH trỏ tới vị trí file hiện có."
+    )
 
 # COMMAND ----------
 # MAGIC %md

@@ -101,8 +101,12 @@ except Exception as e:
 
 # Thư mục checkpoint để ngắt lineage của vòng lặp PageRank/LPA (native engine).
 # Bắt buộc với dữ liệu thật trên Serverless (không có cache()/setCheckpointDir).
-# Trên Databricks: tạo Volume trước, ví dụ `CREATE VOLUME IF NOT EXISTS workspace.default.checkpoints`.
-CHECKPOINT_DIR = "/Volumes/workspace/default/checkpoints/graph" if ON_DATABRICKS else None
+# Trên Databricks, Volume `checkpoints` được tạo tự động nếu chưa có.
+if ON_DATABRICKS:
+    spark.sql(f"CREATE VOLUME IF NOT EXISTS {TARGET_SCHEMA}.checkpoints")
+CHECKPOINT_DIR = (
+    f"/Volumes/{TARGET_SCHEMA.replace('.', '/')}/checkpoints/graph" if ON_DATABRICKS else None
+)
 print(f"💾 Checkpoint dir: {CHECKPOINT_DIR}")
 
 # COMMAND ----------
