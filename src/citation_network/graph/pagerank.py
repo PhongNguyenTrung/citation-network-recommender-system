@@ -1,5 +1,6 @@
 """PageRank analytics: Global influence, Multi-seed Personalized PageRank, and validation metrics."""
 
+import math
 from typing import Any
 
 import pyspark.sql.functions as F
@@ -232,22 +233,30 @@ def compute_spearman_correlation(df: DataFrame, col1: str, col2: str) -> float:
     """Computes Spearman's rank correlation coefficient between two numeric columns.
 
     Measures monotonic relationship between graph PageRank prestige and raw citation count.
-    Formula: r_s = 1 - (6 * sum(d_i^2)) / (n * (n^2 - 1))
+
+    Tied values receive their average rank and r_s is the Pearson correlation of the ranks,
+    which stays exact under ties (citation counts are heavily tied, e.g. many papers at 0).
+    The shortcut r_s = 1 - 6 * sum(d_i^2) / (n * (n^2 - 1)) is only valid without ties.
+    Returns 0.0 when fewer than two rows remain or either column is constant.
     """
-    valid_df = df.filter(F.col(col1).isNotNull() & F.col(col2).isNotNull())
-    n = valid_df.count()
-    if n <= 1:
+    ranked_df = df.select(
+        F.col(col1).cast("double").alias("x"),
+        F.col(col2).cast("double").alias("y"),
+    ).filter(F.col("x").isNotNull() & F.col("y").isNotNull() & ~F.isnan("x") & ~F.isnan("y"))
+
+    # rank() is the lowest position of a tie group; shifting by half the group size gives the
+    # average rank. The global ordering window runs in a single partition, so only the two
+    # numeric columns are carried through it.
+    for c in ("x", "y"):
+        ranked_df = ranked_df.withColumn(
+            f"rank_{c}",
+            F.rank().over(Window.orderBy(c)) + (F.count("*").over(Window.partitionBy(c)) - 1) / 2.0,
+        )
+
+    row = ranked_df.agg(
+        F.count("*").alias("n"),
+        F.corr("rank_x", "rank_y").alias("r"),
+    ).collect()[0]
+    if row["n"] <= 1 or row["r"] is None or math.isnan(row["r"]):
         return 0.0
-
-    w1 = Window.orderBy(F.col(col1).asc())
-    w2 = Window.orderBy(F.col(col2).asc())
-
-    ranked_df = (
-        valid_df.withColumn("rank1", F.row_number().over(w1).cast("double"))
-        .withColumn("rank2", F.row_number().over(w2).cast("double"))
-        .withColumn("d_squared", (F.col("rank1") - F.col("rank2")) ** 2)
-    )
-
-    sum_d_sq = ranked_df.agg(F.sum("d_squared")).collect()[0][0] or 0.0
-    spearman = 1.0 - (6.0 * float(sum_d_sq)) / (n * (n**2 - 1.0))
-    return round(float(spearman), 4)
+    return round(float(row["r"]), 4)

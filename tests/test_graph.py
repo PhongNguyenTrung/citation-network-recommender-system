@@ -240,3 +240,40 @@ def test_pagerank_anomalies_ignore_uncited_papers_without_in_links():
             MotifAnalyzer.detect_pagerank_anomalies(papers, pagerank, smoothing=0)
     finally:
         spark.stop()
+
+
+def test_spearman_handles_ties_like_scipy():
+    from scipy.stats import spearmanr
+
+    spark = SparkSessionManager().build()
+    try:
+        cases = [
+            # heavy ties, like citation counts stuck at 0
+            ([0, 0, 0, 0, 1, 2, 5, 9], [0.1, 0.1, 0.2, 0.1, 0.3, 0.3, 0.5, 0.9]),
+            ([1, 2, 2, 3, 4, 4, 4, 5], [2, 1, 3, 3, 5, 4, 6, 6]),
+            ([5, 4, 3, 2, 1], [1, 2, 3, 4, 5]),
+        ]
+        for xs, ys in cases:
+            df = spark.createDataFrame(
+                [(float(x), float(y)) for x, y in zip(xs, ys, strict=True)], ["a", "b"]
+            )
+            expected = round(float(spearmanr(xs, ys).statistic), 4)
+            assert compute_spearman_correlation(df, "a", "b") == pytest.approx(expected, abs=1e-4)
+
+        # Perfectly monotonic with ties must be exactly 1.0 (row_number ranks broke this)
+        tied = spark.createDataFrame(
+            [(0.0, 0.1), (0.0, 0.1), (0.0, 0.1), (1.0, 0.5), (2.0, 0.9)], ["a", "b"]
+        )
+        assert compute_spearman_correlation(tied, "a", "b") == 1.0
+
+        # Nulls are ignored; constant or too-short inputs return 0.0
+        with_nulls = spark.createDataFrame(
+            [(1.0, 1.0), (2.0, 2.0), (None, 3.0), (3.0, None), (4.0, 4.0)], "a double, b double"
+        )
+        assert compute_spearman_correlation(with_nulls, "a", "b") == 1.0
+        constant = spark.createDataFrame([(1.0, 1.0), (1.0, 2.0), (1.0, 3.0)], ["a", "b"])
+        assert compute_spearman_correlation(constant, "a", "b") == 0.0
+        single = spark.createDataFrame([(1.0, 1.0)], ["a", "b"])
+        assert compute_spearman_correlation(single, "a", "b") == 0.0
+    finally:
+        spark.stop()
