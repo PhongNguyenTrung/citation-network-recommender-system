@@ -104,61 +104,180 @@ class CommunityDetector:
     def compute_bridge_density(
         communities_df: DataFrame,
         edges_df: DataFrame,
+        min_community_size: int = 1000,
     ) -> DataFrame:
-        """Compute citation bridge counts and density between thematic communities.
+        """Compare citation bridges between communities with the number expected by chance.
 
-        Identifies community pairs with high potential but sparse bridge connectivity.
+        The volume of a community is the number of citation endpoints inside it. With E edges,
+        a degree-preserving random rewiring (configuration model) places about
+        vol(A) * vol(B) / (2E) edges between A and B, so `bridge_ratio` = observed / expected
+        below 1 means the two communities cite each other less than their activity predicts.
+        Raw density, bridges / (size_a * size_b), only ranks the largest pairs first.
+
+        Every pair of communities with at least `min_community_size` papers is returned,
+        including pairs with no bridge at all (the strongest gaps). The number of pairs is at
+        most (papers / min_community_size)^2 / 2, so keep the threshold high on real data.
         """
-        # Join edges with communities of src and dst
-        c_src = communities_df.withColumnRenamed("id", "src").withColumnRenamed(
-            "community", "comm_src"
+        sizes = communities_df.groupBy("community").agg(F.count("*").alias("size"))
+        labeled = (
+            edges_df.select("src", "dst")
+            .join(
+                communities_df.select(F.col("id").alias("src"), F.col("community").alias("c_src")),
+                on="src",
+            )
+            .join(
+                communities_df.select(F.col("id").alias("dst"), F.col("community").alias("c_dst")),
+                on="dst",
+            )
         )
-        c_dst = communities_df.withColumnRenamed("id", "dst").withColumnRenamed(
-            "community", "comm_dst"
-        )
+        total_edges = max(labeled.count(), 1)
 
-        edges_with_comm = (
-            edges_df.join(c_src, on="src", how="inner")
-            .join(c_dst, on="dst", how="inner")
-            .filter(F.col("comm_src") != F.col("comm_dst"))
+        volumes = (
+            labeled.select(F.col("c_src").alias("community"))
+            .unionAll(labeled.select(F.col("c_dst").alias("community")))
+            .groupBy("community")
+            .agg(F.count("*").alias("volume"))
+        )
+        nodes = (
+            sizes.filter(F.col("size") >= min_community_size)
+            .join(volumes, on="community", how="left")
+            .fillna(0, subset=["volume"])
         )
 
         # Standardize pair order so (A, B) and (B, A) are grouped together
-        ordered_pairs = edges_with_comm.withColumn(
-            "comm_a",
-            F.when(F.col("comm_src") < F.col("comm_dst"), F.col("comm_src")).otherwise(
-                F.col("comm_dst")
-            ),
-        ).withColumn(
-            "comm_b",
-            F.when(F.col("comm_src") < F.col("comm_dst"), F.col("comm_dst")).otherwise(
-                F.col("comm_src")
-            ),
+        bridges = (
+            labeled.filter(F.col("c_src") != F.col("c_dst"))
+            .select(
+                F.least("c_src", "c_dst").alias("comm_a"),
+                F.greatest("c_src", "c_dst").alias("comm_b"),
+            )
+            .groupBy("comm_a", "comm_b")
+            .agg(F.count("*").alias("bridge_citations"))
         )
 
-        # Community sizes
-        comm_sizes = communities_df.groupBy("community").agg(F.count("id").alias("size"))
+        def side(suffix: str) -> DataFrame:
+            return nodes.select(
+                F.col("community").alias(f"comm_{suffix}"),
+                F.col("size").alias(f"size_{suffix}"),
+                F.col("volume").alias(f"volume_{suffix}"),
+            )
 
-        bridges = (
-            ordered_pairs.groupBy("comm_a", "comm_b")
-            .agg(F.count("*").alias("bridge_citations"))
+        expected = F.col("volume_a").cast("double") * F.col("volume_b") / F.lit(2.0 * total_edges)
+        return (
+            side("a")
+            .crossJoin(side("b"))
+            .filter(F.col("comm_a") < F.col("comm_b"))
+            .join(bridges, on=["comm_a", "comm_b"], how="left")
+            .fillna(0, subset=["bridge_citations"])
+            .withColumn(
+                "bridge_density",
+                F.col("bridge_citations") / (F.col("size_a").cast("double") * F.col("size_b")),
+            )
+            .withColumn("expected_bridges", expected)
+            .withColumn(
+                "bridge_ratio",
+                F.when(expected > 0, F.col("bridge_citations") / expected).cast("double"),
+            )
+            .sort(F.col("bridge_ratio").asc(), F.col("expected_bridges").desc())
+        )
+
+    @staticmethod
+    def community_topics(
+        communities_df: DataFrame,
+        papers_df: DataFrame,
+        top_k: int = 10,
+        generic_share: float = 0.5,
+    ) -> DataFrame:
+        """Top fields of study (`fos`) of each community, ranked by summed fos weight.
+
+        Topics in the top `top_k` of at least `generic_share` of the communities (e.g.
+        "Computer science" in DBLP) describe no community in particular and are dropped.
+        """
+        fos = papers_df.select("id", F.explode("fos").alias("f")).select(
+            "id",
+            F.col("f.name").alias("topic"),
+            F.coalesce(F.col("f.w"), F.lit(1.0)).alias("w"),
+        )
+        rank = F.row_number().over(
+            Window.partitionBy("community").orderBy(F.col("weight").desc(), F.col("topic").asc())
+        )
+        ranked = (
+            communities_df.join(fos.filter(F.col("topic").isNotNull()), on="id")
+            .groupBy("community", "topic")
+            .agg(F.sum("w").alias("weight"))
+            .withColumn("topic_rank", rank)
+            .filter(F.col("topic_rank") <= top_k)
+        )
+
+        n_communities = ranked.select("community").distinct().count()
+        generic = (
+            ranked.groupBy("topic")
+            .agg(F.count("*").alias("n"))
+            .filter(F.col("n") >= generic_share * n_communities)
+        )
+        # Generic topics only matter when there are several communities to compare
+        if n_communities < 2:
+            return ranked
+        return ranked.join(generic, on="topic", how="left_anti")
+
+    @staticmethod
+    def find_research_gaps(
+        communities_df: DataFrame,
+        edges_df: DataFrame,
+        papers_df: DataFrame,
+        min_community_size: int = 1000,
+        top_k: int = 10,
+        min_shared_topics: int = 2,
+        generic_share: float = 0.5,
+    ) -> DataFrame:
+        """Pairs of topically related communities that cite each other less than expected.
+
+        Unrelated fields rarely cite each other, which is no gap. A research gap is a pair of
+        communities sharing at least `min_shared_topics` of their top fields of study while
+        their `bridge_ratio` (observed / expected bridges) is low. Sorted by `bridge_ratio`.
+        `top_k` and `generic_share` are passed to `community_topics`.
+        """
+        bridges = CommunityDetector.compute_bridge_density(
+            communities_df, edges_df, min_community_size=min_community_size
+        )
+        large = (
+            communities_df.groupBy("community")
+            .agg(F.count("*").alias("size"))
+            .filter(F.col("size") >= min_community_size)
+        )
+        topics = CommunityDetector.community_topics(
+            communities_df.join(large, on="community", how="left_semi"),
+            papers_df,
+            top_k=top_k,
+            generic_share=generic_share,
+        ).select("community", "topic")
+        n_topics = topics.groupBy("community").agg(F.count("*").alias("n_topics"))
+
+        shared = (
+            topics.select(F.col("community").alias("comm_a"), "topic")
+            .join(topics.select(F.col("community").alias("comm_b"), "topic"), on="topic")
+            .filter(F.col("comm_a") < F.col("comm_b"))
+            .groupBy("comm_a", "comm_b")
+            .agg(
+                F.count("*").alias("shared_topics"),
+                F.array_sort(F.collect_list("topic")).alias("shared_topic_names"),
+            )
+            .filter(F.col("shared_topics") >= min_shared_topics)
             .join(
-                comm_sizes.withColumnRenamed("community", "comm_a").withColumnRenamed(
-                    "size", "size_a"
-                ),
+                n_topics.select(F.col("community").alias("comm_a"), F.col("n_topics").alias("n_a")),
                 on="comm_a",
             )
             .join(
-                comm_sizes.withColumnRenamed("community", "comm_b").withColumnRenamed(
-                    "size", "size_b"
-                ),
+                n_topics.select(F.col("community").alias("comm_b"), F.col("n_topics").alias("n_b")),
                 on="comm_b",
             )
             .withColumn(
-                "bridge_density",
-                F.col("bridge_citations") / (F.col("size_a") * F.col("size_b")),
+                "topic_similarity",
+                F.col("shared_topics") / (F.col("n_a") + F.col("n_b") - F.col("shared_topics")),
             )
-            .sort(F.col("bridge_density").asc())
+            .drop("n_a", "n_b")
         )
 
-        return bridges
+        return bridges.join(shared, on=["comm_a", "comm_b"], how="inner").sort(
+            F.col("bridge_ratio").asc(), F.col("topic_similarity").desc()
+        )

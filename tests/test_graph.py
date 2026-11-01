@@ -6,7 +6,16 @@ from citation_network.config.spark import SparkSessionManager
 from citation_network.data.ingestion import DataIngestionPipeline
 from citation_network.graph.builder import CitationGraphBuilder
 from citation_network.graph.community import CommunityDetector
-from citation_network.graph.motif import MotifAnalyzer
+from citation_network.graph.motif import (
+    SEVERITY_DATA_ERROR,
+    SEVERITY_REVIEW,
+    SEVERITY_SELF_CITATION,
+    SEVERITY_UNCLASSIFIED,
+    VERDICT_GEM,
+    VERDICT_INFLATION,
+    VERDICT_NORMAL,
+    MotifAnalyzer,
+)
 from citation_network.graph.pagerank import PageRankAnalyzer, compute_spearman_correlation
 from citation_network.utils.checkpoint import LineageCheckpointer
 
@@ -80,10 +89,17 @@ def test_community_detection(sample_data_path):
         assert communities.count() == papers_df.count()
         assert {"id", "community"}.issubset(set(communities.columns))
 
-        bridges = CommunityDetector.compute_bridge_density(communities, citations_df)
-        assert {"comm_a", "comm_b", "bridge_citations", "bridge_density"}.issubset(
-            set(bridges.columns)
+        bridges = CommunityDetector.compute_bridge_density(
+            communities, citations_df, min_community_size=1
         )
+        assert {
+            "comm_a",
+            "comm_b",
+            "bridge_citations",
+            "bridge_density",
+            "expected_bridges",
+            "bridge_ratio",
+        }.issubset(set(bridges.columns))
     finally:
         spark.stop()
 
@@ -101,6 +117,14 @@ def test_motif_and_cartel_analyzer(sample_data_path):
         # In sample_data, p_007 and p_008 have reciprocal citations
         assert cycles.count() >= 1
         assert {"paper_a", "paper_b", "cycle_type", "audit_severity"}.issubset(set(cycles.columns))
+        assert {row["audit_severity"] for row in cycles.collect()} == {SEVERITY_UNCLASSIFIED}
+
+        # Same year, different authors: the pair is kept for review
+        classified = {
+            (row["paper_a"], row["paper_b"]): row["audit_severity"]
+            for row in analyzer.find_reciprocal_cycles(papers_df=papers_df).collect()
+        }
+        assert classified[("p_007", "p_008")] == SEVERITY_REVIEW
 
         # Anomaly detection
         pr_analyzer = PageRankAnalyzer(vertices_df=papers_df, edges_df=citations_df)
@@ -208,36 +232,194 @@ def test_lpa_keeps_isolated_vertices():
         spark.stop()
 
 
-def test_pagerank_anomalies_ignore_uncited_papers_without_in_links():
+def test_pagerank_anomalies_separate_gems_from_inflated_citations():
     spark = SparkSessionManager().build()
     try:
         papers = spark.createDataFrame(
-            [
-                ("organic_1", "t", "v", 2020, 100),
-                ("organic_2", "t", "v", 2020, 100),
-                ("uncited", "t", "v", 2020, 0),  # no in-links: PageRank sits at teleport floor
-                ("boosted", "t", "v", 2020, 0),  # high PageRank without organic citations
-            ],
+            [(pid, "t", "v", 2020, 0) for pid in ("u1", "u2", "u3", "u4")]
+            + [(pid, "t", "v", 2020, 0) for pid in ("organic_1", "organic_2", "gem", "inflated")],
             ["id", "title", "venue", "year", "n_citation"],
         )
         pagerank = spark.createDataFrame(
-            [("organic_1", 0.3), ("organic_2", 0.3), ("uncited", 0.05), ("boosted", 0.3)],
+            [("u1", 0.01), ("u2", 0.01), ("u3", 0.01), ("u4", 0.01)]
+            + [("organic_1", 0.11), ("organic_2", 0.11), ("gem", 0.31), ("inflated", 0.03)],
             ["id", "global_pagerank"],
+        )
+        in_links = {"organic_1": 5, "organic_2": 5, "gem": 1, "inflated": 10}
+        edges = spark.createDataFrame(
+            [(f"c_{dst}_{i}", dst) for dst, k in in_links.items() for i in range(k)],
+            ["src", "dst"],
         )
 
         result = {
             row["id"]: row
-            for row in MotifAnalyzer.detect_pagerank_anomalies(papers, pagerank).collect()
+            for row in MotifAnalyzer.detect_pagerank_anomalies(
+                papers, pagerank, edges_df=edges, min_citations=3
+            ).collect()
         }
 
-        assert result["uncited"]["anomaly_ratio"] == 0.0
-        assert result["uncited"]["verdict"].startswith("✅")
-        assert result["organic_1"]["verdict"].startswith("✅")
-        assert result["boosted"]["anomaly_ratio"] > 3.0
-        assert result["boosted"]["verdict"].startswith("🚨")
+        # n_citation is 0 everywhere: citations must come from the graph in-degree
+        assert result["inflated"]["citations"] == 10
+        # No in-links: PageRank sits at the teleport floor, never flagged
+        assert result["u1"]["anomaly_ratio"] == 0.0
+        assert result["u1"]["verdict"] == VERDICT_NORMAL
+        assert result["organic_1"]["verdict"] == VERDICT_NORMAL
+        # One citation from an influential paper: high PageRank per citation
+        assert result["gem"]["anomaly_ratio"] > 3.0
+        assert result["gem"]["verdict"] == VERDICT_GEM
+        # Many citations bringing almost no PageRank
+        assert result["inflated"]["anomaly_ratio"] < 1 / 3.0
+        assert result["inflated"]["verdict"] == VERDICT_INFLATION
 
         with pytest.raises(ValueError):
             MotifAnalyzer.detect_pagerank_anomalies(papers, pagerank, smoothing=0)
+        with pytest.raises(ValueError):
+            MotifAnalyzer.detect_pagerank_anomalies(papers, pagerank, anomaly_threshold=1.0)
+    finally:
+        spark.stop()
+
+
+def test_pagerank_anomalies_compare_papers_within_year_cohorts():
+    spark = SparkSessionManager().build()
+    try:
+        rows = [("old_1", 1960, 0.51), ("old_2", 1960, 0.51)]
+        rows += [(f"new_{i}", 2020, 0.02) for i in range(4)]
+        rows += [("floor_1", 2020, 0.01), ("floor_2", 2020, 0.01)]
+        papers = spark.createDataFrame(
+            [(pid, "t", "v", year, 0) for pid, year, _ in rows],
+            ["id", "title", "venue", "year", "n_citation"],
+        )
+        pagerank = spark.createDataFrame(
+            [(pid, pr) for pid, _, pr in rows], ["id", "global_pagerank"]
+        )
+        edges = spark.createDataFrame(
+            [(f"c_{pid}", pid) for pid, _, _ in rows if not pid.startswith("floor")],
+            ["src", "dst"],
+        )
+
+        def verdicts(min_cohort_size: int) -> dict[str, str]:
+            scored = MotifAnalyzer.detect_pagerank_anomalies(
+                papers, pagerank, edges_df=edges, min_cohort_size=min_cohort_size
+            )
+            return {row["id"]: row["verdict"] for row in scored.collect()}
+
+        # Old papers collect more PageRank per citation than new ones, as all their peers do
+        assert set(verdicts(min_cohort_size=2).values()) == {VERDICT_NORMAL}
+        # Against a single global cohort the age bias makes them look anomalous
+        assert verdicts(min_cohort_size=100)["old_1"] == VERDICT_GEM
+    finally:
+        spark.stop()
+
+
+def test_reciprocal_cycles_classified_and_grouped_into_cartels():
+    spark = SparkSessionManager().build()
+    try:
+        papers = spark.createDataFrame(
+            [
+                ("a1", 2010, [("x", "X")]),
+                ("a2", 2010, [("y", "Y")]),
+                ("b1", 2011, [("x", "X")]),
+                ("b2", 2011, [("y", "Y")]),
+                ("s1", 2015, [("z", "Z"), ("w", "W")]),
+                ("s2", 2015, [(None, " w ")]),  # same author w, missing id, padded name
+                ("old", 1990, [("p", "P")]),
+                ("new", 2005, [("q", "Q")]),
+                ("n1", None, [("r", "R")]),
+                ("n2", 2001, None),
+            ],
+            "id string, year int, authors array<struct<id:string,name:string>>",
+        )
+        pairs = [("a1", "a2"), ("b1", "b2"), ("s1", "s2"), ("old", "new"), ("n1", "n2")]
+        edges = spark.createDataFrame(
+            [edge for a, b in pairs for edge in ((a, b), (b, a))], ["src", "dst"]
+        )
+
+        classified = MotifAnalyzer(edges_df=edges).find_reciprocal_cycles(papers_df=papers)
+        severity = {(r["paper_a"], r["paper_b"]): r["audit_severity"] for r in classified.collect()}
+        assert severity == {
+            ("a1", "a2"): SEVERITY_REVIEW,
+            ("b1", "b2"): SEVERITY_REVIEW,
+            ("s1", "s2"): SEVERITY_SELF_CITATION,
+            ("new", "old"): SEVERITY_DATA_ERROR,
+            ("n1", "n2"): SEVERITY_REVIEW,  # unknown year gap and authors: kept for review
+        }
+
+        cartels = MotifAnalyzer.find_citation_cartels(classified, papers, min_pairs=2).collect()
+        assert [(r["author_1"], r["author_2"], r["reciprocal_pairs"]) for r in cartels] == [
+            ("x", "y", 2)
+        ]
+    finally:
+        spark.stop()
+
+
+def test_bridge_ratio_includes_unconnected_pairs_and_corrects_for_size():
+    spark = SparkSessionManager().build()
+    try:
+        # Three communities of 3 papers; A and B are dense and linked by 2 citations,
+        # C is sparse and linked to A by 1 citation; B and C never cite each other.
+        communities = spark.createDataFrame(
+            [(f"{c}{i}", c) for c in "ABC" for i in range(3)], ["id", "community"]
+        )
+        internal = [("A0", "A1"), ("A1", "A2"), ("A2", "A0"), ("B0", "B1"), ("B1", "B2")]
+        internal += [("B2", "B0"), ("A0", "A2"), ("B0", "B2"), ("C0", "C1")]
+        edges = spark.createDataFrame(
+            internal + [("A0", "B0"), ("B1", "A1"), ("C2", "A2")], ["src", "dst"]
+        )
+
+        bridges = {
+            (r["comm_a"], r["comm_b"]): r
+            for r in CommunityDetector.compute_bridge_density(
+                communities, edges, min_community_size=3
+            ).collect()
+        }
+        assert set(bridges) == {("A", "B"), ("A", "C"), ("B", "C")}
+        assert bridges[("B", "C")]["bridge_citations"] == 0
+        assert bridges[("B", "C")]["bridge_ratio"] == 0.0
+        # volumes (citation endpoints) A=11, B=10, C=3 over 12 edges: expected(A, C) = 11 * 3 / 24
+        assert bridges[("A", "C")]["expected_bridges"] == pytest.approx(33 / 24)
+        assert bridges[("A", "C")]["bridge_ratio"] == pytest.approx(24 / 33)
+
+        assert (
+            CommunityDetector.compute_bridge_density(
+                communities, edges, min_community_size=4
+            ).count()
+            == 0
+        )
+    finally:
+        spark.stop()
+
+
+def test_research_gaps_require_shared_specific_topics():
+    spark = SparkSessionManager().build()
+    try:
+        topics = {
+            "A": ["Computer science", "Machine learning", "Computer vision"],
+            "B": ["Computer science", "Machine learning", "Computer vision"],
+            "C": ["Computer science", "Cryptography", "Theory"],
+            "D": ["Computer science", "Databases", "Distributed computing"],
+            "E": ["Computer science", "Wireless", "Networking"],
+        }
+        papers = spark.createDataFrame(
+            [(f"{c}{i}", [(t, 0.5) for t in topics[c]]) for c in topics for i in range(3)],
+            "id string, fos array<struct<name:string,w:double>>",
+        )
+        communities = spark.createDataFrame(
+            [(f"{c}{i}", c) for c in topics for i in range(3)], ["id", "community"]
+        )
+        edges = spark.createDataFrame(
+            [("A0", "A1"), ("B0", "B1"), ("C0", "C1"), ("A2", "B2")], ["src", "dst"]
+        )
+
+        community_topics = CommunityDetector.community_topics(communities, papers, top_k=3)
+        assert "Computer science" not in {r["topic"] for r in community_topics.collect()}
+
+        gaps = CommunityDetector.find_research_gaps(
+            communities, edges, papers, min_community_size=3, min_shared_topics=2
+        ).collect()
+        # Other pairs share only the generic "Computer science": unrelated, not a gap
+        assert [(r["comm_a"], r["comm_b"]) for r in gaps] == [("A", "B")]
+        assert gaps[0]["shared_topic_names"] == ["Computer vision", "Machine learning"]
+        assert gaps[0]["topic_similarity"] == 1.0
     finally:
         spark.stop()
 

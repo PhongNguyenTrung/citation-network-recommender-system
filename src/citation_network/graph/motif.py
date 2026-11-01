@@ -1,13 +1,30 @@
 """Graph motif analytics and citation ring fraud detection (Feature 4).
 
-Executes reciprocal 2-cycle motif searches (A ⟷ B) and PageRank inflation anomaly analysis
+Executes reciprocal 2-cycle motif searches (A ⟷ B) and PageRank-per-citation analysis
 to uncover predatory publication cartels and artificial citation boosting.
 """
 
 from typing import Any
 
 import pyspark.sql.functions as F
-from pyspark.sql import DataFrame
+from pyspark.sql import Column, DataFrame
+
+# Reciprocal pair categories (`audit_severity`)
+SEVERITY_DATA_ERROR = "LIKELY DATA ERROR"
+SEVERITY_SELF_CITATION = "SELF-CITATION"
+SEVERITY_REVIEW = "REVIEW"
+SEVERITY_UNCLASSIFIED = "UNCLASSIFIED"
+
+# PageRank-per-citation verdicts
+VERDICT_GEM = "💎 Hidden Gem (cited by influential papers)"
+VERDICT_INFLATION = "🚨 Citation Inflation Suspect"
+VERDICT_NORMAL = "✅ Organic Impact (Normal)"
+
+
+def _author_keys() -> Column:
+    """Author identifiers of a paper: author id, or the normalized name when the id is missing."""
+    keys = F.transform(F.col("authors"), lambda a: F.coalesce(a["id"], F.lower(F.trim(a["name"]))))
+    return F.filter(keys, lambda k: k.isNotNull())
 
 
 class MotifAnalyzer:
@@ -24,20 +41,29 @@ class MotifAnalyzer:
         else:
             self.edges_df = edges_df
 
-    def find_reciprocal_cycles(self) -> DataFrame:
+    def find_reciprocal_cycles(
+        self, papers_df: DataFrame | None = None, max_year_gap: int = 1
+    ) -> DataFrame:
         """Uncover reciprocal 2-cycles where Paper A cites Paper B and Paper B cites Paper A (A ⟷ B).
 
-        Academic citation networks are approximately Directed Acyclic Graphs (DAGs).
-        Reciprocal citations within the same time window indicate high-risk citation cartel collusion.
+        Academic citation networks are approximately Directed Acyclic Graphs (DAGs), but most
+        reciprocal pairs on real data are benign (see `classify_reciprocal_cycles`). Pass
+        `papers_df` to classify each pair; otherwise `audit_severity` is UNCLASSIFIED.
         """
+        pairs = self._reciprocal_pairs().withColumn(
+            "cycle_type", F.lit("Reciprocal 2-cycle (A ⟷ B)")
+        )
+        if papers_df is None:
+            return pairs.withColumn("audit_severity", F.lit(SEVERITY_UNCLASSIFIED))
+        return self.classify_reciprocal_cycles(pairs, papers_df, max_year_gap=max_year_gap)
+
+    def _reciprocal_pairs(self) -> DataFrame:
         if self.graph is not None and hasattr(self.graph, "find"):
             try:
                 motifs = self.graph.find("(a)-[e1]->(b); (b)-[e2]->(a)").filter("a.id < b.id")
                 return motifs.select(
                     F.col("a.id").alias("paper_a"),
                     F.col("b.id").alias("paper_b"),
-                    F.lit("Reciprocal 2-cycle (A ⟷ B)").alias("cycle_type"),
-                    F.lit("HIGH RISK CARTEL").alias("audit_severity"),
                 )
             except Exception:
                 pass
@@ -49,7 +75,7 @@ class MotifAnalyzer:
         e1 = self.edges_df.select(F.col("src").alias("src_a"), F.col("dst").alias("dst_a"))
         e2 = self.edges_df.select(F.col("src").alias("src_b"), F.col("dst").alias("dst_b"))
 
-        cartels = (
+        return (
             e1.join(
                 e2,
                 (F.col("src_a") == F.col("dst_b"))
@@ -57,16 +83,87 @@ class MotifAnalyzer:
                 & (F.col("src_a") < F.col("dst_a")),
                 "inner",
             )
-            .select(
-                F.col("src_a").alias("paper_a"),
-                F.col("dst_a").alias("paper_b"),
-                F.lit("Reciprocal 2-cycle (A ⟷ B)").alias("cycle_type"),
-                F.lit("HIGH RISK CARTEL").alias("audit_severity"),
-            )
+            .select(F.col("src_a").alias("paper_a"), F.col("dst_a").alias("paper_b"))
             .distinct()
         )
 
-        return cartels
+    @staticmethod
+    def classify_reciprocal_cycles(
+        pairs_df: DataFrame, papers_df: DataFrame, max_year_gap: int = 1
+    ) -> DataFrame:
+        """Sort reciprocal pairs into benign patterns and the ones worth reviewing.
+
+        - LIKELY DATA ERROR: the papers are more than `max_year_gap` years apart, so the older
+          one "cites" a paper published years later (reference linking errors or merged versions).
+        - SELF-CITATION: the papers share an author (Part I/II companions, conference and
+          journal versions of the same work).
+        - REVIEW: contemporaneous papers by different authors; the input to cartel detection.
+        """
+
+        def side(suffix: str) -> DataFrame:
+            return papers_df.select(
+                F.col("id").alias(f"paper_{suffix}"),
+                F.col("year").alias(f"year_{suffix}"),
+                _author_keys().alias(f"authors_{suffix}"),
+            )
+
+        shared_author = F.size(F.array_intersect("authors_a", "authors_b")) > 0
+        return (
+            pairs_df.join(side("a"), on="paper_a", how="left")
+            .join(side("b"), on="paper_b", how="left")
+            .withColumn("year_gap", F.abs(F.col("year_a") - F.col("year_b")))
+            .withColumn("shared_author", F.coalesce(shared_author, F.lit(False)))
+            .withColumn(
+                "audit_severity",
+                F.when(F.col("year_gap") > max_year_gap, F.lit(SEVERITY_DATA_ERROR))
+                .when(F.col("shared_author"), F.lit(SEVERITY_SELF_CITATION))
+                .otherwise(F.lit(SEVERITY_REVIEW)),
+            )
+            .select(
+                "paper_a",
+                "paper_b",
+                "cycle_type",
+                "year_a",
+                "year_b",
+                "year_gap",
+                "shared_author",
+                "audit_severity",
+            )
+        )
+
+    @staticmethod
+    def find_citation_cartels(
+        classified_df: DataFrame, papers_df: DataFrame, min_pairs: int = 2
+    ) -> DataFrame:
+        """Author pairs that repeatedly cite each other through REVIEW reciprocal pairs.
+
+        A single reciprocal pair is weak evidence; the same two authors appearing on opposite
+        sides of `min_pairs` or more distinct pairs is the citation-cartel pattern.
+        """
+        authors = papers_df.select("id", F.explode(_author_keys()).alias("author"))
+        review = classified_df.filter(F.col("audit_severity") == SEVERITY_REVIEW).select(
+            "paper_a", "paper_b"
+        )
+        return (
+            review.join(
+                authors.select(F.col("id").alias("paper_a"), F.col("author").alias("author_x")),
+                on="paper_a",
+            )
+            .join(
+                authors.select(F.col("id").alias("paper_b"), F.col("author").alias("author_y")),
+                on="paper_b",
+            )
+            .select(
+                F.least("author_x", "author_y").alias("author_1"),
+                F.greatest("author_x", "author_y").alias("author_2"),
+                "paper_a",
+                "paper_b",
+            )
+            .groupBy("author_1", "author_2")
+            .agg(F.countDistinct("paper_a", "paper_b").alias("reciprocal_pairs"))
+            .filter(F.col("reciprocal_pairs") >= min_pairs)
+            .sort(F.col("reciprocal_pairs").desc())
+        )
 
     @staticmethod
     def detect_pagerank_anomalies(
@@ -74,66 +171,99 @@ class MotifAnalyzer:
         pagerank_df: DataFrame,
         anomaly_threshold: float = 3.0,
         smoothing: float = 1.0,
+        edges_df: DataFrame | None = None,
+        min_citations: int = 10,
+        min_cohort_size: int = 100,
     ) -> DataFrame:
-        """Detect papers whose graph PageRank far outstrips their organic citation counts.
-
-        Identifies artificial citation ring boosting where few citations yield disproportionate PageRank.
+        """Compare each paper's PageRank with what its citation count predicts.
 
         Every vertex receives a teleport floor of PageRank regardless of in-links, so only the
-        excess above that floor (taken as the minimum observed score) is attributable to citations:
+        excess above that floor (taken as the minimum observed score) is attributable to
+        citations. Within each publication-year cohort:
             Excess        = PageRank - min(PageRank)
-            CitationShare = (n_citation + smoothing) / (sum(n_citation) + smoothing * N)
-            AnomalyRatio  = Excess / (CitationShare * sum(Excess))
-        Papers with no in-links have zero excess and are never flagged; papers with in-graph
-        PageRank but few organic citations get a high ratio.
+            CitationShare = (citations + smoothing) / (cohort citations + smoothing * cohort size)
+            AnomalyRatio  = Excess / (CitationShare * cohort Excess)
+
+        `citations` is the in-graph in-degree when `edges_df` is given (consistent with the
+        graph PageRank ran on), else the dataset's `n_citation`. Cohorts remove the age bias of
+        citation PageRank: rank flows towards older papers, so they would all look anomalous
+        against a global baseline. Years with fewer than `min_cohort_size` papers, and papers
+        without a year, share one pooled cohort.
+
+        - ratio >= threshold: Hidden Gem, cited by few but influential papers (the "scientific
+          gems" of Chen et al., 2007), not fraud.
+        - ratio <= 1 / threshold with at least `min_citations` citations: Citation Inflation
+          Suspect, citations come mostly from low-impact papers, the footprint of citation rings
+          and predatory venues.
+        Papers with no in-links have zero excess and are never flagged.
         """
         if smoothing <= 0:
             raise ValueError("smoothing must be > 0")
+        if anomaly_threshold <= 1:
+            raise ValueError("anomaly_threshold must be > 1")
 
-        # Join papers with PageRank
         joined = papers_df.select("id", "title", "venue", "year", "n_citation").join(
             pagerank_df.select(F.col("id"), F.col("global_pagerank")), on="id", how="inner"
         )
+        if edges_df is not None:
+            in_degree = edges_df.groupBy(F.col("dst").alias("id")).agg(
+                F.count("*").alias("citations")
+            )
+            joined = joined.join(in_degree, on="id", how="left")
+        else:
+            joined = joined.withColumn("citations", F.col("n_citation"))
+        joined = joined.withColumn("citations", F.coalesce(F.col("citations"), F.lit(0)))
 
         stats = joined.agg(
-            F.count("*").alias("n"),
-            F.sum("n_citation").alias("total_citations"),
-            F.min("global_pagerank").alias("baseline"),
-            F.sum("global_pagerank").alias("total_pagerank"),
+            F.count("*").alias("n"), F.min("global_pagerank").alias("baseline")
         ).collect()[0]
-        n = stats["n"]
-        if n == 0:
+        if stats["n"] == 0:
             return (
                 joined.withColumn("expected_pagerank", F.lit(0.0))
                 .withColumn("anomaly_ratio", F.lit(0.0))
-                .withColumn("verdict", F.lit("✅ Organic Impact (Normal)"))
+                .withColumn("verdict", F.lit(VERDICT_NORMAL))
             )
-
         baseline = float(stats["baseline"])
-        total_excess = float(stats["total_pagerank"]) - baseline * n
-        citation_pool = float(stats["total_citations"] or 0) + smoothing * n
+
+        year_sizes = joined.groupBy("year").agg(F.count("*").alias("year_size"))
+        excess = F.col("global_pagerank") - F.lit(baseline)
+        with_cohort = (
+            joined.join(year_sizes, on="year", how="left")
+            .withColumn(
+                "cohort",
+                F.coalesce(F.when(F.col("year_size") >= min_cohort_size, F.col("year")), F.lit(-1)),
+            )
+            .drop("year_size")
+        )
+        cohort_stats = with_cohort.groupBy("cohort").agg(
+            (F.sum("citations") + F.count("*") * F.lit(smoothing)).alias("citation_pool"),
+            F.sum(excess).alias("cohort_excess"),
+        )
 
         expected_excess = (
-            (F.col("n_citation") + F.lit(smoothing)) / F.lit(citation_pool) * F.lit(total_excess)
+            (F.col("citations") + F.lit(smoothing))
+            / F.col("citation_pool")
+            * F.col("cohort_excess")
         )
-        with_expected = joined.withColumn(
-            "expected_pagerank", (F.lit(baseline) + expected_excess).cast("double")
-        ).withColumn(
-            "anomaly_ratio",
-            F.when(
-                expected_excess > 0,
-                (F.col("global_pagerank") - F.lit(baseline)) / expected_excess,
+        scored = (
+            with_cohort.join(cohort_stats, on="cohort", how="inner")
+            .withColumn("expected_pagerank", (F.lit(baseline) + expected_excess).cast("double"))
+            .withColumn(
+                "anomaly_ratio",
+                F.when(expected_excess > 0, excess / expected_excess)
+                .otherwise(F.lit(0.0))
+                .cast("double"),
             )
-            .otherwise(F.lit(0.0))
-            .cast("double"),
+            .drop("citation_pool", "cohort_excess")
         )
 
-        flagged = with_expected.withColumn(
+        return scored.withColumn(
             "verdict",
-            F.when(
-                F.col("anomaly_ratio") >= anomaly_threshold,
-                F.lit("🚨 Citation Ring Booster Flagged"),
-            ).otherwise(F.lit("✅ Organic Impact (Normal)")),
-        ).sort(F.col("anomaly_ratio").desc())
-
-        return flagged
+            F.when(F.col("anomaly_ratio") >= anomaly_threshold, F.lit(VERDICT_GEM))
+            .when(
+                (F.col("citations") >= min_citations)
+                & (F.col("anomaly_ratio") <= 1.0 / anomaly_threshold),
+                F.lit(VERDICT_INFLATION),
+            )
+            .otherwise(F.lit(VERDICT_NORMAL)),
+        )
