@@ -83,7 +83,9 @@ class DataIngestionPipeline:
             F.col("id").alias("id"),
             F.coalesce(F.col("title"), F.lit("Untitled")).alias("title"),
             F.when(venue != "", venue).otherwise(F.lit("Unknown")).alias("venue"),
-            F.coalesce(F.col("year"), F.lit(0)).alias("year"),
+            # Missing/invalid years stay null: a 0 sentinel breaks recency scores, temporal
+            # splits and citation-lag statistics, while null is skipped by aggregations
+            F.when(F.col("year") > 0, F.col("year")).alias("year"),
             F.coalesce(F.col("n_citation"), F.lit(0)).alias("n_citation"),
             F.col("authors"),
             F.col("keywords"),

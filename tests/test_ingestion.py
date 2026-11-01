@@ -137,14 +137,16 @@ def test_load_json_lines_with_string_venue(tmp_path):
         jsonl,
         [
             '{"id": "p1", "title": "A", "venue": "KDD", "references": ["p2"]}',
-            '{"id": "p2", "title": "B", "venue": null}',
+            '{"id": "p2", "title": "B", "venue": null, "year": 0}',
         ],
     )
     spark = SparkSessionManager().build()
     try:
         papers_df, citations_df = DataIngestionPipeline(spark).process(str(jsonl))
-        venues = {row.id: row.venue for row in papers_df.collect()}
-        assert venues == {"p1": "KDD", "p2": "Unknown"}
+        rows = {row.id: row for row in papers_df.collect()}
+        assert {pid: row.venue for pid, row in rows.items()} == {"p1": "KDD", "p2": "Unknown"}
+        # Missing or invalid years stay null instead of a 0 sentinel
+        assert rows["p1"].year is None and rows["p2"].year is None
         assert citations_df.count() == 1
     finally:
         spark.stop()
