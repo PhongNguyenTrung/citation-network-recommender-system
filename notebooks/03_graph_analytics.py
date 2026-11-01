@@ -34,7 +34,7 @@ else:
 if "spark" not in globals():
     from citation_network.config.spark import SparkSessionManager
 
-    spark = SparkSessionManager.get_session("Graph-Analytics-Core")
+    spark = SparkSessionManager().build()
 
 print(f"✅ Spark Version: {spark.version}")
 print(f"✅ Repo Root: {repo_root}")
@@ -83,6 +83,16 @@ except Exception as e:
     print(f"ℹ️ Sử dụng native PySpark distributed graph engine ({e})")
     graph = None
 
+# Thư mục checkpoint để ngắt lineage của vòng lặp PageRank/LPA (native engine).
+# Bắt buộc với dữ liệu thật trên Serverless (không có cache()/setCheckpointDir).
+# Trên Databricks: tạo Volume trước, ví dụ `CREATE VOLUME IF NOT EXISTS workspace.default.checkpoints`.
+CHECKPOINT_DIR = (
+    "/Volumes/workspace/default/checkpoints/graph"
+    if "DATABRICKS_RUNTIME_VERSION" in os.environ
+    else None
+)
+print(f"💾 Checkpoint dir: {CHECKPOINT_DIR}")
+
 # COMMAND ----------
 # MAGIC %md
 # MAGIC ### 3. Global PageRank: Đo lường Uy tín Học thuật Toàn cục
@@ -93,6 +103,7 @@ pr_analyzer = PageRankAnalyzer(
     vertices_df=papers_df,
     edges_df=citations_df,
     reset_prob=0.15,
+    checkpoint_dir=CHECKPOINT_DIR,
 )
 
 global_pr_df = pr_analyzer.run_global_pagerank(max_iter=15)
@@ -155,6 +166,7 @@ community_detector = CommunityDetector(
     graph=graph,
     vertices_df=papers_df,
     edges_df=citations_df,
+    checkpoint_dir=CHECKPOINT_DIR,
 )
 
 communities_df = community_detector.run_lpa(max_iter=5)

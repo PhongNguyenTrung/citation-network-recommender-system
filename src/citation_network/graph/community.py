@@ -10,17 +10,27 @@ import pyspark.sql.functions as F
 from pyspark.sql import DataFrame
 from pyspark.sql.window import Window
 
+from citation_network.utils.checkpoint import LineageCheckpointer
+
 
 class CommunityDetector:
-    """Executes Label Propagation Algorithm (LPA) for community discovery."""
+    """Executes Label Propagation Algorithm (LPA) for community discovery.
+
+    Set `checkpoint_dir` when running the native engine on large graphs to materialize labels
+    every `checkpoint_interval` iterations (see `LineageCheckpointer`).
+    """
 
     def __init__(
         self,
         graph: Any = None,
         vertices_df: DataFrame | None = None,
         edges_df: DataFrame | None = None,
+        checkpoint_dir: str | None = None,
+        checkpoint_interval: int = 5,
     ):
         self.graph = graph
+        self.checkpoint_dir = checkpoint_dir
+        self.checkpoint_interval = checkpoint_interval
         if graph is not None and hasattr(graph, "vertices") and hasattr(graph, "edges"):
             self.vertices_df = graph.vertices
             self.edges_df = graph.edges
@@ -53,10 +63,22 @@ class CommunityDetector:
             e_df.select(F.col("dst").alias("src"), F.col("src").alias("dst"))
         ).distinct()
 
-        # Initial label = node's own id
-        labels = v_df.withColumn("community", F.col("id"))
+        ckpt = LineageCheckpointer(self.checkpoint_dir, "lpa", self.checkpoint_interval)
+        undirected_edges = ckpt.materialize(undirected_edges, "edges")
 
-        for _ in range(max_iter):
+        # Isolated vertices receive no neighbor labels and would vanish after the first
+        # iteration; they keep their own id as community and are added back at the end.
+        connected_ids = undirected_edges.select(F.col("src").alias("id")).distinct()
+        isolated = v_df.join(connected_ids, on="id", how="left_anti").withColumn(
+            "community", F.col("id")
+        )
+
+        # Initial label = node's own id
+        labels = v_df.join(connected_ids, on="id", how="left_semi").withColumn(
+            "community", F.col("id")
+        )
+
+        for iteration in range(1, max_iter + 1):
             # Propagate neighbor labels
             neighbor_labels = (
                 undirected_edges.join(labels.withColumnRenamed("id", "src"), on="src", how="inner")
@@ -74,8 +96,9 @@ class CommunityDetector:
                 .filter(F.col("rn") == 1)
                 .select("id", "community")
             )
+            labels = ckpt.maybe_checkpoint(labels, iteration, "labels")
 
-        return labels
+        return labels.unionByName(isolated)
 
     @staticmethod
     def compute_bridge_density(

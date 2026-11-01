@@ -73,29 +73,59 @@ class MotifAnalyzer:
         papers_df: DataFrame,
         pagerank_df: DataFrame,
         anomaly_threshold: float = 3.0,
-        epsilon: float = 1e-6,
+        smoothing: float = 1.0,
     ) -> DataFrame:
         """Detect papers whose graph PageRank far outstrips their organic citation counts.
 
         Identifies artificial citation ring boosting where few citations yield disproportionate PageRank.
-        Formula: AnomalyRatio = ActualPageRank / (ExpectedPageRank + epsilon)
+
+        Every vertex receives a teleport floor of PageRank regardless of in-links, so only the
+        excess above that floor (taken as the minimum observed score) is attributable to citations:
+            Excess        = PageRank - min(PageRank)
+            CitationShare = (n_citation + smoothing) / (sum(n_citation) + smoothing * N)
+            AnomalyRatio  = Excess / (CitationShare * sum(Excess))
+        Papers with no in-links have zero excess and are never flagged; papers with in-graph
+        PageRank but few organic citations get a high ratio.
         """
+        if smoothing <= 0:
+            raise ValueError("smoothing must be > 0")
+
         # Join papers with PageRank
         joined = papers_df.select("id", "title", "venue", "year", "n_citation").join(
             pagerank_df.select(F.col("id"), F.col("global_pagerank")), on="id", how="inner"
         )
 
-        total_citations = joined.agg(F.sum("n_citation")).collect()[0][0] or 1.0
+        stats = joined.agg(
+            F.count("*").alias("n"),
+            F.sum("n_citation").alias("total_citations"),
+            F.min("global_pagerank").alias("baseline"),
+            F.sum("global_pagerank").alias("total_pagerank"),
+        ).collect()[0]
+        n = stats["n"]
+        if n == 0:
+            return (
+                joined.withColumn("expected_pagerank", F.lit(0.0))
+                .withColumn("anomaly_ratio", F.lit(0.0))
+                .withColumn("verdict", F.lit("✅ Organic Impact (Normal)"))
+            )
 
-        # Expected PageRank proportional to citation share
+        baseline = float(stats["baseline"])
+        total_excess = float(stats["total_pagerank"]) - baseline * n
+        citation_pool = float(stats["total_citations"] or 0) + smoothing * n
+
+        expected_excess = (
+            (F.col("n_citation") + F.lit(smoothing)) / F.lit(citation_pool) * F.lit(total_excess)
+        )
         with_expected = joined.withColumn(
-            "expected_pagerank",
-            (F.col("n_citation") / F.lit(total_citations)).cast("double"),
+            "expected_pagerank", (F.lit(baseline) + expected_excess).cast("double")
         ).withColumn(
             "anomaly_ratio",
-            (F.col("global_pagerank") / (F.col("expected_pagerank") + F.lit(epsilon))).cast(
-                "double"
-            ),
+            F.when(
+                expected_excess > 0,
+                (F.col("global_pagerank") - F.lit(baseline)) / expected_excess,
+            )
+            .otherwise(F.lit(0.0))
+            .cast("double"),
         )
 
         flagged = with_expected.withColumn(

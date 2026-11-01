@@ -1,14 +1,22 @@
 """PageRank analytics: Global influence, Multi-seed Personalized PageRank, and validation metrics."""
 
+import math
 from typing import Any
 
 import pyspark.sql.functions as F
 from pyspark.sql import DataFrame
 from pyspark.sql.window import Window
 
+from citation_network.utils.checkpoint import LineageCheckpointer
+
 
 class PageRankAnalyzer:
-    """Executes Global PageRank and Personalized PageRank on citation graphs with native PySpark fallback."""
+    """Executes Global PageRank and Personalized PageRank on citation graphs with native PySpark fallback.
+
+    Set `checkpoint_dir` (e.g. a Unity Catalog Volume path on Databricks) when running the native
+    engine on large graphs: ranks are materialized every `checkpoint_interval` iterations to keep
+    the query plan from growing with each iteration.
+    """
 
     def __init__(
         self,
@@ -17,10 +25,14 @@ class PageRankAnalyzer:
         edges_df: DataFrame | None = None,
         reset_prob: float = 0.15,
         tol: float = 0.01,
+        checkpoint_dir: str | None = None,
+        checkpoint_interval: int = 5,
     ):
         self.graph = graph
         self.reset_prob = reset_prob
         self.tol = tol
+        self.checkpoint_dir = checkpoint_dir
+        self.checkpoint_interval = checkpoint_interval
 
         if graph is not None and hasattr(graph, "vertices") and hasattr(graph, "edges"):
             self.vertices_df = graph.vertices
@@ -179,11 +191,16 @@ class PageRankAnalyzer:
             base_val = 1.0 / n_vertices
             teleport_df = v_df.withColumn("teleport", F.lit(base_val).cast("double"))
 
+        # Loop-invariant inputs are materialized once so each iteration doesn't recompute them
+        ckpt = LineageCheckpointer(self.checkpoint_dir, "pagerank", self.checkpoint_interval)
+        edges_with_out = ckpt.materialize(edges_with_out, "edges")
+        teleport_df = ckpt.materialize(teleport_df, "teleport")
+
         # Initialize ranks
         ranks = teleport_df.select("id", F.col("teleport").alias("score"))
 
         # Power iteration
-        for _ in range(max_iter):
+        for iteration in range(1, max_iter + 1):
             # Contributions from in-neighbors: rank(u) / out_degree(u)
             contributions = (
                 edges_with_out.join(ranks.withColumnRenamed("id", "src"), on="src", how="inner")
@@ -207,6 +224,7 @@ class PageRankAnalyzer:
                     ).alias("score"),
                 )
             )
+            ranks = ckpt.maybe_checkpoint(ranks, iteration, "ranks")
 
         return ranks
 
@@ -215,22 +233,30 @@ def compute_spearman_correlation(df: DataFrame, col1: str, col2: str) -> float:
     """Computes Spearman's rank correlation coefficient between two numeric columns.
 
     Measures monotonic relationship between graph PageRank prestige and raw citation count.
-    Formula: r_s = 1 - (6 * sum(d_i^2)) / (n * (n^2 - 1))
+
+    Tied values receive their average rank and r_s is the Pearson correlation of the ranks,
+    which stays exact under ties (citation counts are heavily tied, e.g. many papers at 0).
+    The shortcut r_s = 1 - 6 * sum(d_i^2) / (n * (n^2 - 1)) is only valid without ties.
+    Returns 0.0 when fewer than two rows remain or either column is constant.
     """
-    valid_df = df.filter(F.col(col1).isNotNull() & F.col(col2).isNotNull())
-    n = valid_df.count()
-    if n <= 1:
+    ranked_df = df.select(
+        F.col(col1).cast("double").alias("x"),
+        F.col(col2).cast("double").alias("y"),
+    ).filter(F.col("x").isNotNull() & F.col("y").isNotNull() & ~F.isnan("x") & ~F.isnan("y"))
+
+    # rank() is the lowest position of a tie group; shifting by half the group size gives the
+    # average rank. The global ordering window runs in a single partition, so only the two
+    # numeric columns are carried through it.
+    for c in ("x", "y"):
+        ranked_df = ranked_df.withColumn(
+            f"rank_{c}",
+            F.rank().over(Window.orderBy(c)) + (F.count("*").over(Window.partitionBy(c)) - 1) / 2.0,
+        )
+
+    row = ranked_df.agg(
+        F.count("*").alias("n"),
+        F.corr("rank_x", "rank_y").alias("r"),
+    ).collect()[0]
+    if row["n"] <= 1 or row["r"] is None or math.isnan(row["r"]):
         return 0.0
-
-    w1 = Window.orderBy(F.col(col1).asc())
-    w2 = Window.orderBy(F.col(col2).asc())
-
-    ranked_df = (
-        valid_df.withColumn("rank1", F.row_number().over(w1).cast("double"))
-        .withColumn("rank2", F.row_number().over(w2).cast("double"))
-        .withColumn("d_squared", (F.col("rank1") - F.col("rank2")) ** 2)
-    )
-
-    sum_d_sq = ranked_df.agg(F.sum("d_squared")).collect()[0][0] or 0.0
-    spearman = 1.0 - (6.0 * float(sum_d_sq)) / (n * (n**2 - 1.0))
-    return round(float(spearman), 4)
+    return round(float(row["r"]), 4)
