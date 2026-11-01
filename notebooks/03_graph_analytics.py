@@ -143,7 +143,11 @@ display(papers_with_pr.sort(F.col("global_pagerank").desc()).limit(10))
 
 # COMMAND ----------
 # MAGIC %md
-# MAGIC #### Sanity check: Các bài báo kinh điển có nằm trong Top-50 PageRank?
+# MAGIC #### Sanity check: Các bài báo kinh điển có PageRank cao không?
+# MAGIC PageRank trên đồ thị trích dẫn ưu tiên bài cũ (điểm chảy ngược về các bài nền tảng), nên
+# MAGIC bài mới như Attention (2017) khó lọt top toàn cục. Vì vậy ngoài hạng toàn cục, ta xem
+# MAGIC **phân vị toàn cục** và **hạng trong nhóm bài cùng năm xuất bản**. Lưu ý: DBLP có nhiều bản
+# MAGIC ghi cho cùng một bài (arXiv, hội nghị, tạp chí), trích dẫn bị chia giữa các bản.
 
 # COMMAND ----------
 CLASSIC_TITLES = [
@@ -154,13 +158,21 @@ CLASSIC_TITLES = [
 ]
 normalized_title = F.regexp_replace(F.lower(F.trim(F.col("title"))), r"\.$", "")
 classics = papers_with_pr.filter(normalized_title.isin(CLASSIC_TITLES)).collect()
+n_ranked = papers_with_pr.count()
 
 if not classics:
     print("ℹ️ Không tìm thấy bài kinh điển nào trong dataset (bình thường với dữ liệu mẫu).")
 for row in classics:
-    rank = papers_with_pr.filter(F.col("global_pagerank") > row.global_pagerank).count() + 1
-    verdict = "✅ Top-50" if rank <= 50 else "⚠️ Ngoài Top-50"
-    print(f"{verdict} | hạng {rank:,} | {row.title} ({row.venue}, {row.year}, {row.n_citation:,} trích dẫn)")
+    higher = papers_with_pr.filter(F.col("global_pagerank") > row.global_pagerank)
+    rank = higher.count() + 1
+    same_year = papers_with_pr.filter(F.col("year") == row.year)
+    year_rank = higher.filter(F.col("year") == row.year).count() + 1
+    top_share = rank / n_ranked
+    verdict = "✅" if top_share <= 0.001 else "⚠️"
+    print(
+        f"{verdict} hạng {rank:,} (top {top_share:.3%}) | hạng {year_rank:,}/{same_year.count():,} "
+        f"năm {row.year} | {row.title} ({row.venue}, {row.n_citation:,} trích dẫn)"
+    )
 
 # COMMAND ----------
 # MAGIC %md
@@ -215,22 +227,74 @@ community_detector = CommunityDetector(
     checkpoint_dir=CHECKPOINT_DIR,
 )
 
+t0 = time.time()
 communities_df = community_detector.run_lpa(max_iter=5)
+# Trên Databricks: lưu nhãn cộng đồng để các bước sau không chạy lại LPA
+if ON_DATABRICKS:
+    communities_df.write.mode("overwrite").saveAsTable(f"{TARGET_SCHEMA}.communities")
+    communities_df = spark.table(f"{TARGET_SCHEMA}.communities")
+print(f"⏱️ LPA: {communities_df.count():,} đỉnh trong {time.time() - t0:.1f}s")
 
 # Thống kê quy mô các cộng đồng nghiên cứu
-comm_summary = (
-    communities_df.groupBy("community")
-    .agg(F.count("id").alias("paper_count"))
-    .sort(F.col("paper_count").desc())
+comm_summary = communities_df.groupBy("community").agg(F.count("id").alias("paper_count"))
+size_stats = comm_summary.agg(
+    F.count("*").alias("n_comm"),
+    F.sum((F.col("paper_count") == 1).cast("int")).alias("singletons"),
+    F.sum((F.col("paper_count") >= 1000).cast("int")).alias("large"),
+    F.sum(F.when(F.col("paper_count") >= 1000, F.col("paper_count")).otherwise(0)).alias(
+        "papers_in_large"
+    ),
+).collect()[0]
+print(
+    f"🧩 {size_stats.n_comm:,} cộng đồng | {size_stats.singletons:,} chỉ có 1 bài | "
+    f"{size_stats.large:,} cộng đồng ≥ 1000 bài chứa {size_stats.papers_in_large or 0:,} bài"
+)
+
+# Gắn nhãn chủ đề (fos đặc trưng nhất) cho các cộng đồng lớn để dễ đọc
+MIN_COMMUNITY_SIZE = 1000 if ON_DATABRICKS else 20
+large_communities = comm_summary.filter(F.col("paper_count") >= MIN_COMMUNITY_SIZE)
+topic_labels = (
+    CommunityDetector.community_topics(
+        communities_df.join(large_communities, on="community", how="left_semi"), papers_df
+    )
+    .filter(F.col("topic_rank") <= 3)
+    .groupBy("community")
+    .agg(F.array_join(F.array_sort(F.collect_list("topic")), ", ").alias("topics"))
 )
 
 print("--- Top các cộng đồng tri thức lớn nhất phát hiện được ---")
-display(comm_summary.limit(10))
+display(
+    large_communities.join(topic_labels, on="community", how="left")
+    .sort(F.col("paper_count").desc())
+    .limit(10)
+)
 
-# Phân tích mật độ cầu nối liên ngành (Feature 2 - Research Gap)
-bridge_density_df = CommunityDetector.compute_bridge_density(communities_df, citations_df)
-print("--- Top 10 Khoảng trống nghiên cứu (Mật độ cầu nối thấp nhất) ---")
-display(bridge_density_df.limit(10))
+# COMMAND ----------
+# MAGIC %md
+# MAGIC #### Khoảng trống nghiên cứu (Feature 2)
+# MAGIC Hai cộng đồng là một khoảng trống khi **cùng chủ đề** (chung ít nhất 2 fos đặc trưng) nhưng trích
+# MAGIC dẫn nhau **ít hơn kỳ vọng**: `bridge_ratio` = số cạnh thực tế / số cạnh kỳ vọng nếu nối ngẫu nhiên
+# MAGIC theo bậc (configuration model). Hai lĩnh vực không liên quan ít trích dẫn nhau là bình thường.
+
+# COMMAND ----------
+t0 = time.time()
+research_gaps_df = CommunityDetector.find_research_gaps(
+    communities_df, citations_df, papers_df, min_community_size=MIN_COMMUNITY_SIZE
+)
+print(f"⏱️ Research gaps: {research_gaps_df.count():,} cặp cộng đồng liên quan trong {time.time() - t0:.1f}s")
+print("--- Top 10 Khoảng trống nghiên cứu (cùng chủ đề, ít trích dẫn qua lại nhất) ---")
+display(
+    research_gaps_df.select(
+        "comm_a",
+        "comm_b",
+        "size_a",
+        "size_b",
+        "bridge_citations",
+        "expected_bridges",
+        "bridge_ratio",
+        "shared_topic_names",
+    ).limit(10)
+)
 
 # COMMAND ----------
 # MAGIC %md
@@ -242,26 +306,59 @@ motif_analyzer = MotifAnalyzer(
     edges_df=citations_df,
 )
 
-# 1. Phát hiện chu trình trích dẫn tương hỗ 2 chiều (A ⟷ B)
-reciprocal_cartels = motif_analyzer.find_reciprocal_cycles()
-n_cartels = reciprocal_cartels.count()
+# 1. Chu trình trích dẫn 2 chiều (A ⟷ B), phân loại theo năm và tác giả
+t0 = time.time()
+reciprocal_df = motif_analyzer.find_reciprocal_cycles(papers_df=papers_df)
+severity_counts = reciprocal_df.groupBy("audit_severity").count().collect()
+print(f"⏱️ Reciprocal cycles: {sum(r['count'] for r in severity_counts):,} cặp trong {time.time() - t0:.1f}s")
+for r in sorted(severity_counts, key=lambda r: -r["count"]):
+    print(f"   {r.audit_severity:<18} {r['count']:,}")
+print("   (LIKELY DATA ERROR: lệch > 1 năm | SELF-CITATION: chung tác giả | REVIEW: cần xem xét)")
 
+# 2. Nhóm trích dẫn chéo: cặp tác giả lặp lại trên nhiều cặp REVIEW
+cartels_df = MotifAnalyzer.find_citation_cartels(reciprocal_df, papers_df, min_pairs=2)
+n_cartels = cartels_df.count()
 if n_cartels > 0:
-    print(f"🚨 CẢNH BÁO: Phát hiện {n_cartels} chu trình trích dẫn 2 chiều (A ⟷ B)!")
-    display(reciprocal_cartels.limit(10))
+    print(f"🚨 {n_cartels:,} cặp tác giả trích dẫn chéo nhau qua ≥ 2 cặp bài báo")
+    display(cartels_df.limit(10))
 else:
-    print("✅ Không phát hiện chu trình trích dẫn đối ứng 2 chiều bất thường.")
+    print("✅ Không có cặp tác giả nào trích dẫn chéo lặp lại.")
 
-# 2. Phát hiện các bài báo có tỷ lệ bất thường PageRank (Anomaly Ratio)
+# COMMAND ----------
+# MAGIC %md
+# MAGIC #### PageRank so với số trích dẫn (so sánh trong nhóm bài cùng năm)
+# MAGIC - 💎 **Hidden Gem**: ít trích dẫn nhưng được các bài quan trọng trích dẫn (Chen et al., 2007).
+# MAGIC - 🚨 **Citation Inflation Suspect**: nhiều trích dẫn nhưng hầu như đến từ các bài ít ảnh hưởng,
+# MAGIC   dấu hiệu của vòng trích dẫn hoặc venue kém chất lượng.
+
+# COMMAND ----------
+t0 = time.time()
 anomalies_df = MotifAnalyzer.detect_pagerank_anomalies(
     papers_df=papers_df,
     pagerank_df=global_pr_df,
     anomaly_threshold=3.0,
+    edges_df=citations_df,
 )
+if ON_DATABRICKS:
+    anomalies_df.write.mode("overwrite").saveAsTable(f"{TARGET_SCHEMA}.pagerank_anomalies")
+    anomalies_df = spark.table(f"{TARGET_SCHEMA}.pagerank_anomalies")
+verdict_counts = anomalies_df.groupBy("verdict").count().collect()
+print(f"⏱️ PageRank anomalies trong {time.time() - t0:.1f}s")
+for r in verdict_counts:
+    print(f"   {r.verdict}: {r['count']:,}")
 
-print("--- Bảng kiểm tra Anomaly Ratio của các bài báo ---")
+anomaly_columns = ["id", "title", "venue", "year", "citations", "global_pagerank", "anomaly_ratio"]
+print("--- Top 10 Hidden Gems ---")
 display(
-    anomalies_df.select(
-        "id", "title", "venue", "n_citation", "global_pagerank", "anomaly_ratio", "verdict"
-    ).limit(10)
+    anomalies_df.filter(F.col("verdict").startswith("💎"))
+    .sort(F.col("anomaly_ratio").desc())
+    .select(*anomaly_columns)
+    .limit(10)
+)
+print("--- Top 10 Citation Inflation Suspects ---")
+display(
+    anomalies_df.filter(F.col("verdict").startswith("🚨"))
+    .sort(F.col("anomaly_ratio").asc(), F.col("citations").desc())
+    .select(*anomaly_columns)
+    .limit(10)
 )

@@ -47,6 +47,7 @@ The data flows through layers under `src/citation_network/`. Each layer works on
    - **Dual-path design:** if the `graph` object has the GraphFrames method (`pageRank`, `labelPropagation`, ...), they use it. Otherwise they run a native PySpark DataFrame implementation (power iteration, SQL-based LPA).
    - `graphframes` is **not** in `requirements.txt`, so local runs and CI always use the native fallback. Tests construct analyzers with `vertices_df`/`edges_df` for this reason. Keep both paths working and output columns identical (`id`, `global_pagerank`, `ppr_score`, `community`, ...).
    - Multi-seed PPR uses GraphFrames only for a single seed. Otherwise it aggregates weighted per-seed walks natively.
+   - Graph signals are judged against a null model, because raw scores mislead on real DBLP data. Research gaps (`find_research_gaps`) compare observed bridges between large communities with the configuration-model expectation, restricted to topically related pairs (shared specific `fos`). Reciprocal pairs are classified as data error (year gap), self-citation (shared author), or REVIEW; cartels are author pairs that repeat across REVIEW pairs. PageRank anomalies compare PageRank with in-graph in-degree within publication-year cohorts. A high ratio is a "hidden gem"; a low ratio with many citations is the inflation suspect that `PredatoryRingDetector` reports.
    - Native iterative loops (PageRank, LPA) accept `checkpoint_dir`/`checkpoint_interval`. `utils/checkpoint.py` `LineageCheckpointer` writes intermediate results to Parquet and reads them back to stop the query plan from growing each iteration. This is required for real data on Databricks Serverless, which has no `cache()` or `setCheckpointDir`. With `checkpoint_dir=None`, the code is purely lazy, as before.
 4. **`recommender/`**: `ALSRecommender` (MLlib ALS) and `HybridRanker`, which blends ALS + PPR + recency scores.
 5. **`features/`**: these are the five product capabilities (paper rec, research gap, rising star, predatory ring, venue rec). `CitationNetworkPlatform` in `platform.py` is the facade over them.
@@ -58,7 +59,7 @@ Other pieces:
 - `notebooks/*.py` are Databricks source-format notebooks (`# COMMAND ----------`, `# MAGIC`). They add `src/` to `sys.path` themselves. Ruff relaxes F821/E402/F401 for them.
 - Real data flow on Databricks:
   - `notebooks/00_ingest_aminer.py` parses the raw dump once into Delta tables `aminer_raw` (bronze), then `papers` and `citations` (silver), under `workspace.default`.
-  - Notebook 03 reads those tables when they exist (otherwise it falls back to `data/sample/`) and saves `global_pagerank`.
+  - Notebook 03 reads those tables when they exist (otherwise it falls back to `data/sample/`) and saves `global_pagerank`, `communities` and `pagerank_anomalies`.
 - `streamlit_app/app.py` is a standalone pandas/plotly demo that reads `data/sample/sample_papers.json` directly. It doesn't use Spark or the `citation_network` package.
 - `data/sample/sample_papers.json` is a tiny handcrafted fixture (ids `p_001`...) used by tests via the `sample_data_path` fixture. `tier1_papers.json` is the larger synthetic set. Real datasets go in `data/raw/` (gitignored).
 - Design docs: `docs/architecture.md` (system design), `docs/detailed_implementation_plan.md` (algorithm formulations and roadmap).
