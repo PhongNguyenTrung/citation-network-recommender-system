@@ -39,7 +39,8 @@ The data flows through layers under `src/citation_network/`. Each layer works on
 
 1. **`config/spark.py`**: `SparkSessionManager` builds the SparkSession from `conf/base/spark.yaml`, and falls back to hardcoded defaults if the file is missing. The path is relative, so code must run from the repo root. It skips `.master()` when `DATABRICKS_RUNTIME_VERSION` is set.
 2. **`data/`**: `DataIngestionPipeline.process(path)` returns `(papers_df, citations_df)`.
-   - It reads JSON with the explicit schema in `schemas.py` (`multiline=true`, since the sample files are JSON arrays).
+   - It reads JSON with the explicit schema in `schemas.py` and auto-detects the layout. One record per line (the real AMiner dump: `[`, then records with leading commas, then `]`) is read as text + `from_json`, so the file splits across tasks. Pretty-printed sample files are read with `multiLine`, which uses a single task and would not fit a 12GB dump.
+   - DBLP v12 stores `venue` as an object `{"raw": ...}`. The StringType schema keeps it as JSON text, and `extract_papers_df` unwraps `raw`. Numeric ids and references are read as strings.
    - It explodes `references` into `src -> dst` edges. It drops self-citations and dangling edges whose endpoints aren't in `papers_df`, because GraphFrames requires every edge endpoint to exist as a vertex.
    - `create_interactions_df` builds the implicit-feedback ALS matrix (author → cited paper, or paper → paper if there are no authors) with dense `user_idx`/`item_idx` ints.
 3. **`graph/`**: `CitationGraphBuilder` wraps the DataFrames into a GraphFrame. `PageRankAnalyzer`, `CommunityDetector` (LPA), and `MotifAnalyzer` (reciprocal 2-cycles, PageRank anomalies) accept either a GraphFrame (`graph=`) or raw `vertices_df`/`edges_df`.
@@ -55,6 +56,9 @@ The data flows through layers under `src/citation_network/`. Each layer works on
 Other pieces:
 - `conf/base/pipeline.yaml` holds algorithm hyperparameters (PageRank, ALS, hybrid weights, MLflow), but **no code loads it yet**. Defaults are duplicated as constructor arguments.
 - `notebooks/*.py` are Databricks source-format notebooks (`# COMMAND ----------`, `# MAGIC`). They add `src/` to `sys.path` themselves. Ruff relaxes F821/E402/F401 for them.
+- Real data flow on Databricks:
+  - `notebooks/00_ingest_aminer.py` parses the raw dump once into Delta tables `aminer_raw` (bronze), then `papers` and `citations` (silver), under `workspace.default`.
+  - Notebook 03 reads those tables when they exist (otherwise it falls back to `data/sample/`) and saves `global_pagerank`.
 - `streamlit_app/app.py` is a standalone pandas/plotly demo that reads `data/sample/sample_papers.json` directly. It doesn't use Spark or the `citation_network` package.
 - `data/sample/sample_papers.json` is a tiny handcrafted fixture (ids `p_001`...) used by tests via the `sample_data_path` fixture. `tier1_papers.json` is the larger synthetic set. Real datasets go in `data/raw/` (gitignored).
 - Design docs: `docs/architecture.md` (system design), `docs/detailed_implementation_plan.md` (algorithm formulations and roadmap).

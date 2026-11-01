@@ -87,3 +87,93 @@ def test_create_interactions_df(sample_data_path):
         assert schema_dict["rating"] == "float"
     finally:
         spark.stop()
+
+
+def _write_lines(path, lines):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def test_load_aminer_dump_one_record_per_line(tmp_path):
+    """AMiner DBLP v12 layout: `[`, one record per line with leading commas, `]`."""
+    dump = tmp_path / "dblp.v12.json"
+    _write_lines(
+        dump,
+        [
+            "[",
+            '{"id": 1, "title": "A", "venue": {"raw": "NeurIPS", "id": 11}, "year": 2017, '
+            '"authors": [{"name": "X", "org": "O", "id": 7}], "references": [2, 3], "n_citation": 5}',
+            ',{"id": 2, "title": "B", "venue": {"raw": "", "id": 12}, "year": 2015, '
+            '"references": [3], "n_citation": 9}',
+            ',{"id": 3, "title": "C", "venue": {"raw": " ICML "}, "year": 2012, "n_citation": 20}',
+            "]",
+        ],
+    )
+    spark = SparkSessionManager().build()
+    try:
+        pipeline = DataIngestionPipeline(spark)
+        assert pipeline._is_line_delimited(str(dump))
+
+        papers_df, citations_df = pipeline.process(str(dump))
+        papers = {row.id: row for row in papers_df.collect()}
+
+        assert set(papers) == {"1", "2", "3"}
+        assert papers["1"].venue == "NeurIPS"
+        assert papers["2"].venue == "Unknown"  # empty raw venue
+        assert papers["3"].venue == "ICML"
+        assert papers["1"].authors[0].id == "7"
+        assert {(r.src, r.dst) for r in citations_df.collect()} == {
+            ("1", "2"),
+            ("1", "3"),
+            ("2", "3"),
+        }
+    finally:
+        spark.stop()
+
+
+def test_load_json_lines_with_string_venue(tmp_path):
+    jsonl = tmp_path / "papers.jsonl"
+    _write_lines(
+        jsonl,
+        [
+            '{"id": "p1", "title": "A", "venue": "KDD", "references": ["p2"]}',
+            '{"id": "p2", "title": "B", "venue": null, "year": 0}',
+        ],
+    )
+    spark = SparkSessionManager().build()
+    try:
+        papers_df, citations_df = DataIngestionPipeline(spark).process(str(jsonl))
+        rows = {row.id: row for row in papers_df.collect()}
+        assert {pid: row.venue for pid, row in rows.items()} == {"p1": "KDD", "p2": "Unknown"}
+        # Missing or invalid years stay null instead of a 0 sentinel
+        assert rows["p1"].year is None and rows["p2"].year is None
+        assert citations_df.count() == 1
+    finally:
+        spark.stop()
+
+
+def test_pretty_printed_sample_detected_as_multiline(sample_data_path, tmp_path):
+    # Nested author object alone on a line must not be mistaken for a whole record
+    pretty = tmp_path / "pretty.json"
+    _write_lines(
+        pretty,
+        [
+            "[",
+            "  {",
+            '    "id": "p1",',
+            '    "title": "A",',
+            '    "authors": [',
+            '      {"id": "a1", "name": "X"}',
+            "    ]",
+            "  }",
+            "]",
+        ],
+    )
+    spark = SparkSessionManager().build()
+    try:
+        pipeline = DataIngestionPipeline(spark)
+        assert not pipeline._is_line_delimited(sample_data_path)
+        assert not pipeline._is_line_delimited(str(pretty))
+        assert [row.id for row in pipeline.process(str(pretty))[0].collect()] == ["p1"]
+    finally:
+        spark.stop()

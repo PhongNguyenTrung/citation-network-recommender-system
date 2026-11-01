@@ -56,18 +56,34 @@ from citation_network.graph.community import CommunityDetector
 from citation_network.graph.motif import MotifAnalyzer
 from citation_network.graph.pagerank import PageRankAnalyzer, compute_spearman_correlation
 
-# Ưu tiên dataset Tier 1B (2,000 papers, ~10,870 edges)
-data_candidates = [
-    os.path.join(repo_root, "data", "sample", "tier1_papers.json"),
-    "data/sample/tier1_papers.json",
-    os.path.join(repo_root, "data", "sample", "sample_papers.json"),
-    "data/sample/sample_papers.json",
-]
-dataset_path = next((p for p in data_candidates if os.path.exists(p)), data_candidates[-1])
-print(f"📂 Sử dụng dataset: {dataset_path}")
+ON_DATABRICKS = "DATABRICKS_RUNTIME_VERSION" in os.environ
 
-pipeline = DataIngestionPipeline(spark)
-papers_df, citations_df = pipeline.process(dataset_path, clean_edges=True)
+# Dữ liệu thật: bảng Delta do notebook 00_ingest_aminer tạo ra (sửa schema nếu khác)
+TARGET_SCHEMA = "workspace.default"
+PAPERS_TABLE = f"{TARGET_SCHEMA}.papers"
+CITATIONS_TABLE = f"{TARGET_SCHEMA}.citations"
+
+if (
+    ON_DATABRICKS
+    and spark.catalog.tableExists(PAPERS_TABLE)
+    and spark.catalog.tableExists(CITATIONS_TABLE)
+):
+    print(f"📂 Sử dụng bảng Delta: {PAPERS_TABLE}, {CITATIONS_TABLE}")
+    papers_df = spark.table(PAPERS_TABLE)
+    citations_df = spark.table(CITATIONS_TABLE)
+else:
+    # Fallback: dataset Tier 1B (2,000 papers, ~10,870 edges)
+    data_candidates = [
+        os.path.join(repo_root, "data", "sample", "tier1_papers.json"),
+        "data/sample/tier1_papers.json",
+        os.path.join(repo_root, "data", "sample", "sample_papers.json"),
+        "data/sample/sample_papers.json",
+    ]
+    dataset_path = next((p for p in data_candidates if os.path.exists(p)), data_candidates[-1])
+    print(f"📂 Sử dụng dataset mẫu: {dataset_path}")
+
+    pipeline = DataIngestionPipeline(spark)
+    papers_df, citations_df = pipeline.process(dataset_path, clean_edges=True)
 
 print(f"📊 Vertices (Papers): {papers_df.count():,}")
 print(f"🔗 Edges (Clean Citations): {citations_df.count():,}")
@@ -85,11 +101,11 @@ except Exception as e:
 
 # Thư mục checkpoint để ngắt lineage của vòng lặp PageRank/LPA (native engine).
 # Bắt buộc với dữ liệu thật trên Serverless (không có cache()/setCheckpointDir).
-# Trên Databricks: tạo Volume trước, ví dụ `CREATE VOLUME IF NOT EXISTS workspace.default.checkpoints`.
+# Trên Databricks, Volume `checkpoints` được tạo tự động nếu chưa có.
+if ON_DATABRICKS:
+    spark.sql(f"CREATE VOLUME IF NOT EXISTS {TARGET_SCHEMA}.checkpoints")
 CHECKPOINT_DIR = (
-    "/Volumes/workspace/default/checkpoints/graph"
-    if "DATABRICKS_RUNTIME_VERSION" in os.environ
-    else None
+    f"/Volumes/{TARGET_SCHEMA.replace('.', '/')}/checkpoints/graph" if ON_DATABRICKS else None
 )
 print(f"💾 Checkpoint dir: {CHECKPOINT_DIR}")
 
@@ -106,7 +122,16 @@ pr_analyzer = PageRankAnalyzer(
     checkpoint_dir=CHECKPOINT_DIR,
 )
 
+import time
+
+t0 = time.time()
 global_pr_df = pr_analyzer.run_global_pagerank(max_iter=15)
+
+# Trên Databricks: lưu điểm PageRank thành bảng để các tính năng 3/4/5 dùng lại, không tính lại
+if ON_DATABRICKS:
+    global_pr_df.write.mode("overwrite").saveAsTable(f"{TARGET_SCHEMA}.global_pagerank")
+    global_pr_df = spark.table(f"{TARGET_SCHEMA}.global_pagerank")
+print(f"⏱️ Global PageRank: {global_pr_df.count():,} đỉnh trong {time.time() - t0:.1f}s")
 
 # Kết hợp với metadata của bài báo
 papers_with_pr = papers_df.select("id", "title", "venue", "year", "n_citation").join(
@@ -115,6 +140,27 @@ papers_with_pr = papers_df.select("id", "title", "venue", "year", "n_citation").
 
 print("--- Top 10 Bài báo có PageRank cao nhất mạng lưới ---")
 display(papers_with_pr.sort(F.col("global_pagerank").desc()).limit(10))
+
+# COMMAND ----------
+# MAGIC %md
+# MAGIC #### Sanity check: Các bài báo kinh điển có nằm trong Top-50 PageRank?
+
+# COMMAND ----------
+CLASSIC_TITLES = [
+    "attention is all you need",
+    "deep residual learning for image recognition",
+    "imagenet classification with deep convolutional neural networks",
+    "imagenet: a large-scale hierarchical image database",
+]
+normalized_title = F.regexp_replace(F.lower(F.trim(F.col("title"))), r"\.$", "")
+classics = papers_with_pr.filter(normalized_title.isin(CLASSIC_TITLES)).collect()
+
+if not classics:
+    print("ℹ️ Không tìm thấy bài kinh điển nào trong dataset (bình thường với dữ liệu mẫu).")
+for row in classics:
+    rank = papers_with_pr.filter(F.col("global_pagerank") > row.global_pagerank).count() + 1
+    verdict = "✅ Top-50" if rank <= 50 else "⚠️ Ngoài Top-50"
+    print(f"{verdict} | hạng {rank:,} | {row.title} ({row.venue}, {row.year}, {row.n_citation:,} trích dẫn)")
 
 # COMMAND ----------
 # MAGIC %md

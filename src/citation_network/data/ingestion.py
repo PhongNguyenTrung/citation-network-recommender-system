@@ -4,11 +4,17 @@ Handles schema enforcement, graph edge sanitization, Snappy-compressed Parquet e
 and implicit user-item interaction matrix generation for Spark MLlib ALS.
 """
 
+import json
+import re
+
 import pyspark.sql.functions as F
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.window import Window
 
 from .schemas import get_paper_schema
+
+# Array brackets / separating commas around a one-record-per-line JSON array element
+_ARRAY_DELIMITERS = r"^[\[,\s]+|[\],\s]+$"
 
 
 class DataIngestionPipeline:
@@ -18,21 +24,68 @@ class DataIngestionPipeline:
         self.spark = spark
         self.schema = get_paper_schema()
 
-    def load_raw_papers(self, file_path: str, multiline: bool = True) -> DataFrame:
-        """Load JSON records using explicit schema to avoid expensive schema inference."""
+    def load_raw_papers(self, file_path: str, multiline: bool | None = None) -> DataFrame:
+        """Load JSON records using explicit schema to avoid expensive schema inference.
+
+        Supports two layouts:
+        - One record per line: JSON Lines, or the AMiner/Kaggle DBLP dump where each record
+          sits on its own line inside `[` ... `]` with leading commas. Read as text and parsed
+          with `from_json`, so Spark splits the file across tasks. A multiLine JSON read is
+          handled by a single task, which cannot hold a multi-gigabyte dump in memory.
+        - Records spanning several lines (pretty-printed sample files): read with multiLine.
+
+        `multiline=None` detects the layout from the first lines of the file.
+        """
+        if multiline is None:
+            multiline = not self._is_line_delimited(file_path)
+
+        if multiline:
+            return self.spark.read.schema(self.schema).option("multiline", "true").json(file_path)
+
+        record = F.regexp_replace(F.trim(F.col("value")), _ARRAY_DELIMITERS, "")
         return (
-            self.spark.read.schema(self.schema)
-            .option("multiline", str(multiline).lower())
-            .json(file_path)
+            self.spark.read.text(file_path)
+            .select(record.alias("value"))
+            .filter(F.col("value").startswith("{"))
+            .select(F.from_json("value", self.schema).alias("record"))
+            .filter(F.col("record").isNotNull())
+            .select("record.*")
         )
+
+    def _is_line_delimited(self, file_path: str, sample_lines: int = 20) -> bool:
+        """True if one of the first lines holds a complete paper record on its own.
+
+        Requiring `id` and `title` avoids mistaking a nested object (e.g. one author) that a
+        pretty-printed file happens to put on its own line for a whole record.
+        """
+        for row in self.spark.read.text(file_path).limit(sample_lines).collect():
+            candidate = re.sub(_ARRAY_DELIMITERS, "", row.value.strip())
+            if not candidate.startswith("{"):
+                continue
+            try:
+                parsed = json.loads(candidate)
+            except ValueError:
+                continue
+            if isinstance(parsed, dict) and "id" in parsed and "title" in parsed:
+                return True
+        return False
 
     def extract_papers_df(self, raw_df: DataFrame) -> DataFrame:
         """Extract and clean paper attributes with standardized defaults."""
+        # DBLP v12+ stores venue as {"raw": ..., "id": ...}; a StringType schema keeps that
+        # object as JSON text, so unwrap `raw`. Plain string venues pass through unchanged.
+        venue = F.trim(
+            F.when(
+                F.col("venue").startswith("{"), F.get_json_object(F.col("venue"), "$.raw")
+            ).otherwise(F.col("venue"))
+        )
         return raw_df.select(
             F.col("id").alias("id"),
             F.coalesce(F.col("title"), F.lit("Untitled")).alias("title"),
-            F.coalesce(F.col("venue"), F.lit("Unknown")).alias("venue"),
-            F.coalesce(F.col("year"), F.lit(0)).alias("year"),
+            F.when(venue != "", venue).otherwise(F.lit("Unknown")).alias("venue"),
+            # Missing/invalid years stay null: a 0 sentinel breaks recency scores, temporal
+            # splits and citation-lag statistics, while null is skipped by aggregations
+            F.when(F.col("year") > 0, F.col("year")).alias("year"),
             F.coalesce(F.col("n_citation"), F.lit(0)).alias("n_citation"),
             F.col("authors"),
             F.col("keywords"),
