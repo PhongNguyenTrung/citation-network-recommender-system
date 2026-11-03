@@ -237,15 +237,17 @@ def test_pagerank_anomalies_separate_gems_from_inflated_citations():
     try:
         papers = spark.createDataFrame(
             [(pid, "t", "v", 2020, 0) for pid in ("u1", "u2", "u3", "u4")]
-            + [(pid, "t", "v", 2020, 0) for pid in ("organic_1", "organic_2", "gem", "inflated")],
+            + [(pid, "t", "v", 2020, 0) for pid in ("organic_1", "organic_2", "gem", "inflated")]
+            + [("inflated_1990", "t", "v", 1990, 0)],
             ["id", "title", "venue", "year", "n_citation"],
         )
         pagerank = spark.createDataFrame(
             [("u1", 0.01), ("u2", 0.01), ("u3", 0.01), ("u4", 0.01)]
-            + [("organic_1", 0.11), ("organic_2", 0.11), ("gem", 0.31), ("inflated", 0.03)],
+            + [("organic_1", 0.11), ("organic_2", 0.11), ("gem", 0.31), ("inflated", 0.03)]
+            + [("inflated_1990", 0.03)],
             ["id", "global_pagerank"],
         )
-        in_links = {"organic_1": 5, "organic_2": 5, "gem": 1, "inflated": 10}
+        in_links = {"organic_1": 5, "organic_2": 5, "gem": 3, "inflated": 10, "inflated_1990": 10}
         edges = spark.createDataFrame(
             [(f"c_{dst}_{i}", dst) for dst, k in in_links.items() for i in range(k)],
             ["src", "dst"],
@@ -264,17 +266,21 @@ def test_pagerank_anomalies_separate_gems_from_inflated_citations():
         assert result["u1"]["anomaly_ratio"] == 0.0
         assert result["u1"]["verdict"] == VERDICT_NORMAL
         assert result["organic_1"]["verdict"] == VERDICT_NORMAL
-        # One citation from an influential paper: high PageRank per citation
+        # Few citations from influential papers: high PageRank per citation
         assert result["gem"]["anomaly_ratio"] > 3.0
         assert result["gem"]["verdict"] == VERDICT_GEM
         # Many citations bringing almost no PageRank
         assert result["inflated"]["anomaly_ratio"] < 1 / 3.0
         assert result["inflated"]["verdict"] == VERDICT_INFLATION
+        # Same profile before 2000: cited by much younger papers, not evidence of inflation
+        assert result["inflated_1990"]["verdict"] == VERDICT_NORMAL
 
         with pytest.raises(ValueError):
             MotifAnalyzer.detect_pagerank_anomalies(papers, pagerank, smoothing=0)
         with pytest.raises(ValueError):
             MotifAnalyzer.detect_pagerank_anomalies(papers, pagerank, anomaly_threshold=1.0)
+        with pytest.raises(ValueError):
+            MotifAnalyzer.detect_pagerank_anomalies(papers, pagerank, tail_share=0.5)
     finally:
         spark.stop()
 
@@ -293,7 +299,12 @@ def test_pagerank_anomalies_compare_papers_within_year_cohorts():
             [(pid, pr) for pid, _, pr in rows], ["id", "global_pagerank"]
         )
         edges = spark.createDataFrame(
-            [(f"c_{pid}", pid) for pid, _, _ in rows if not pid.startswith("floor")],
+            [
+                (f"c_{pid}_{i}", pid)
+                for pid, _, _ in rows
+                if not pid.startswith("floor")
+                for i in range(3)
+            ],
             ["src", "dst"],
         )
 
@@ -332,11 +343,14 @@ def test_reciprocal_cycles_classified_and_grouped_into_cartels():
                 ("h1", 2013, [("u", "U")]),
                 ("h2", 2013, [("v", "V")]),
                 ("g3", 2014, [("u", "U"), ("v", "V")]),
+                # one person split into two author ids
+                ("d1", 2018, [("id_1", "Jane Doe")]),
+                ("d2", 2018, [("id_2", " jane doe ")]),
             ],
             "id string, year int, authors array<struct<id:string,name:string>>",
         )
         pairs = [("a1", "a2"), ("b1", "b2"), ("s1", "s2"), ("old", "new"), ("n1", "n2")]
-        pairs += [("g1", "g2"), ("h1", "h2")]
+        pairs += [("g1", "g2"), ("h1", "h2"), ("d1", "d2")]
         edges = spark.createDataFrame(
             [edge for a, b in pairs for edge in ((a, b), (b, a))], ["src", "dst"]
         )
@@ -351,6 +365,7 @@ def test_reciprocal_cycles_classified_and_grouped_into_cartels():
             ("n1", "n2"): SEVERITY_REVIEW,  # unknown year gap and authors: kept for review
             ("g1", "g2"): SEVERITY_REVIEW,
             ("h1", "h2"): SEVERITY_REVIEW,
+            ("d1", "d2"): SEVERITY_SELF_CITATION,
         }
 
         cartels = MotifAnalyzer.find_citation_cartels(classified, papers, min_pairs=2).collect()
@@ -445,6 +460,36 @@ def test_research_gaps_require_shared_specific_topics():
         spark.stop()
 
 
+def test_community_profiles_report_median_year_and_top_venues():
+    spark = SparkSessionManager().build()
+    try:
+        papers = spark.createDataFrame(
+            [
+                ("a1", 2010, "KDD"),
+                ("a2", 2012, "KDD"),
+                ("a3", 2014, "ICDM"),
+                ("a4", 2016, "Unknown"),
+                ("b1", 1995, "SIGCOMM"),
+            ],
+            ["id", "year", "venue"],
+        )
+        communities = spark.createDataFrame(
+            [("a1", "A"), ("a2", "A"), ("a3", "A"), ("a4", "A"), ("b1", "B")],
+            ["id", "community"],
+        )
+        profiles = {
+            r["community"]: r
+            for r in CommunityDetector.community_profiles(
+                communities, papers, top_venues=2
+            ).collect()
+        }
+        assert profiles["A"]["median_year"] == 2012
+        assert profiles["A"]["top_venues"] == ["KDD", "ICDM"]  # "Unknown" is not a venue
+        assert profiles["B"]["top_venues"] == ["SIGCOMM"]
+    finally:
+        spark.stop()
+
+
 def test_research_gaps_weight_topics_by_specificity():
     spark = SparkSessionManager().build()
     try:
@@ -484,7 +529,7 @@ def test_research_gaps_weight_topics_by_specificity():
 def test_pagerank_anomalies_robust_to_giants_in_a_cohort():
     spark = SparkSessionManager().build()
     try:
-        rows = [("giant", 1, 10.01)] + [(f"normal_{i}", 10, 0.12) for i in range(4)]
+        rows = [("giant", 3, 10.01)] + [(f"normal_{i}", 10, 0.12) for i in range(4)]
         rows += [("floor", 0, 0.01)]
         papers = spark.createDataFrame(
             [(pid, "t", "v", 2020, 0) for pid, _, _ in rows],

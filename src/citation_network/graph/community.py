@@ -226,6 +226,39 @@ class CommunityDetector:
         return with_idf.join(generic, on="topic", how="left_anti")
 
     @staticmethod
+    def community_profiles(
+        communities_df: DataFrame, papers_df: DataFrame, top_venues: int = 3
+    ) -> DataFrame:
+        """Median publication year and most frequent venues of each community.
+
+        Lets a reader tell a research gap (same years, different venues) from two eras of one
+        field, or one field split by LPA (same venues). Filter `communities_df` first on large
+        graphs.
+        """
+        members = communities_df.join(papers_df.select("id", "year", "venue"), on="id")
+        years = members.groupBy("community").agg(
+            F.percentile_approx("year", 0.5).alias("median_year")
+        )
+        venue_rank = F.row_number().over(
+            Window.partitionBy("community").orderBy(F.col("n").desc(), F.col("venue").asc())
+        )
+        venues = (
+            members.filter(F.col("venue") != "Unknown")
+            .groupBy("community", "venue")
+            .agg(F.count("*").alias("n"))
+            .withColumn("venue_rank", venue_rank)
+            .filter(F.col("venue_rank") <= top_venues)
+            .groupBy("community")
+            .agg(
+                F.transform(
+                    F.array_sort(F.collect_list(F.struct("venue_rank", "venue"))),
+                    lambda v: v["venue"],
+                ).alias("top_venues")
+            )
+        )
+        return years.join(venues, on="community", how="left")
+
+    @staticmethod
     def find_research_gaps(
         communities_df: DataFrame,
         edges_df: DataFrame,

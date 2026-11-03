@@ -27,6 +27,12 @@ def _author_keys() -> Column:
     return F.filter(keys, lambda k: k.isNotNull())
 
 
+def _author_names() -> Column:
+    """Normalized author names of a paper."""
+    names = F.transform(F.col("authors"), lambda a: F.lower(F.trim(a["name"])))
+    return F.filter(names, lambda n: n.isNotNull() & (n != ""))
+
+
 class MotifAnalyzer:
     """Detects structural motif anomalies and reciprocal citation rings in citation networks."""
 
@@ -96,7 +102,9 @@ class MotifAnalyzer:
         - LIKELY DATA ERROR: the papers are more than `max_year_gap` years apart, so the older
           one "cites" a paper published years later (reference linking errors or merged versions).
         - SELF-CITATION: the papers share an author (Part I/II companions, conference and
-          journal versions of the same work).
+          journal versions of the same work). Authors match by id or by normalized name: author
+          disambiguation sometimes splits one person into several ids, and the same name on two
+          papers that cite each other is almost always the same person.
         - REVIEW: contemporaneous papers by different authors; the input to cartel detection.
         """
 
@@ -105,9 +113,12 @@ class MotifAnalyzer:
                 F.col("id").alias(f"paper_{suffix}"),
                 F.col("year").alias(f"year_{suffix}"),
                 _author_keys().alias(f"authors_{suffix}"),
+                _author_names().alias(f"names_{suffix}"),
             )
 
-        shared_author = F.size(F.array_intersect("authors_a", "authors_b")) > 0
+        shared_author = (F.size(F.array_intersect("authors_a", "authors_b")) > 0) | (
+            F.size(F.array_intersect("names_a", "names_b")) > 0
+        )
         return (
             pairs_df.join(side("a"), on="paper_a", how="left")
             .join(side("b"), on="paper_b", how="left")
@@ -194,6 +205,9 @@ class MotifAnalyzer:
         edges_df: DataFrame | None = None,
         min_citations: int = 10,
         min_cohort_size: int = 100,
+        tail_share: float = 0.01,
+        min_gem_citations: int = 3,
+        min_inflation_year: int | None = 2000,
     ) -> DataFrame:
         """Compare each paper's PageRank with what its citation count predicts.
 
@@ -213,17 +227,26 @@ class MotifAnalyzer:
         against a global baseline. Years with fewer than `min_cohort_size` papers, and papers
         without a year, share one pooled cohort.
 
-        - ratio >= threshold: Hidden Gem, cited by few but influential papers (the "scientific
-          gems" of Chen et al., 2007), not fraud.
-        - ratio <= 1 / threshold with at least `min_citations` citations: Citation Inflation
-          Suspect, citations come mostly from low-impact papers, the footprint of citation rings
-          and predatory venues.
+        Verdicts take the tails of each cohort (`tail_share`), and the ratio must also clear
+        `anomaly_threshold`, so a cohort without real outliers flags nothing:
+        - Hidden Gem: top tail, ratio >= threshold, at least `min_gem_citations` citations.
+          Cited by few but influential papers (the "scientific gems" of Chen et al., 2007), not
+          fraud. The citation floor drops papers whose PageRank comes from a single giant with a
+          truncated reference list, common for pre-1990 papers in DBLP.
+        - Citation Inflation Suspect: bottom tail, ratio <= 1 / threshold, at least
+          `min_citations` citations, published in or after `min_inflation_year`. Citations come
+          mostly from low-impact papers, the footprint of citation rings and predatory venues.
+          Old papers are left out: they are cited mostly by papers decades younger, whose low
+          PageRank says nothing about manipulation. This is weak evidence on its own; reciprocal
+          REVIEW pairs and cartels are the stronger signal.
         Papers with no in-links have zero excess and are never flagged.
         """
         if smoothing <= 0:
             raise ValueError("smoothing must be > 0")
         if anomaly_threshold <= 1:
             raise ValueError("anomaly_threshold must be > 1")
+        if not 0 < tail_share < 0.5:
+            raise ValueError("tail_share must be in (0, 0.5)")
 
         joined = papers_df.select("id", "title", "venue", "year", "n_citation").join(
             pagerank_df.select(F.col("id"), F.col("global_pagerank")), on="id", how="inner"
@@ -281,13 +304,36 @@ class MotifAnalyzer:
             .drop("median_per_citation")
         )
 
-        return scored.withColumn(
-            "verdict",
-            F.when(F.col("anomaly_ratio") >= anomaly_threshold, F.lit(VERDICT_GEM))
-            .when(
-                (F.col("citations") >= min_citations)
-                & (F.col("anomaly_ratio") <= 1.0 / anomaly_threshold),
-                F.lit(VERDICT_INFLATION),
+        gem_eligible = F.col("citations") >= min_gem_citations
+        inflation_eligible = F.col("citations") >= min_citations
+        if min_inflation_year is not None:
+            inflation_eligible = inflation_eligible & (F.col("year") >= min_inflation_year)
+        cutoffs = scored.groupBy("cohort").agg(
+            F.percentile_approx(
+                F.when(gem_eligible, F.col("anomaly_ratio")), 1.0 - tail_share
+            ).alias("gem_cutoff"),
+            F.percentile_approx(
+                F.when(inflation_eligible, F.col("anomaly_ratio")), tail_share
+            ).alias("inflation_cutoff"),
+        )
+
+        return (
+            scored.join(cutoffs, on="cohort", how="left")
+            .withColumn(
+                "verdict",
+                F.when(
+                    gem_eligible
+                    & (F.col("anomaly_ratio") >= F.col("gem_cutoff"))
+                    & (F.col("anomaly_ratio") >= anomaly_threshold),
+                    F.lit(VERDICT_GEM),
+                )
+                .when(
+                    inflation_eligible
+                    & (F.col("anomaly_ratio") <= F.col("inflation_cutoff"))
+                    & (F.col("anomaly_ratio") <= 1.0 / anomaly_threshold),
+                    F.lit(VERDICT_INFLATION),
+                )
+                .otherwise(F.lit(VERDICT_NORMAL)),
             )
-            .otherwise(F.lit(VERDICT_NORMAL)),
+            .drop("gem_cutoff", "inflation_cutoff")
         )
