@@ -145,9 +145,10 @@ display(papers_with_pr.sort(F.col("global_pagerank").desc()).limit(10))
 # MAGIC %md
 # MAGIC #### Sanity check: Các bài báo kinh điển có PageRank cao không?
 # MAGIC PageRank trên đồ thị trích dẫn ưu tiên bài cũ (điểm chảy ngược về các bài nền tảng), nên
-# MAGIC bài mới như Attention (2017) khó lọt top toàn cục. Vì vậy ngoài hạng toàn cục, ta xem
-# MAGIC **phân vị toàn cục** và **hạng trong nhóm bài cùng năm xuất bản**. Lưu ý: DBLP có nhiều bản
-# MAGIC ghi cho cùng một bài (arXiv, hội nghị, tạp chí), trích dẫn bị chia giữa các bản.
+# MAGIC bài mới như Attention (2017) khó lọt top toàn cục. Vì vậy bài được đánh giá theo **hạng trong
+# MAGIC nhóm bài cùng năm xuất bản** (✅ nếu thuộc top 0,1% của năm); hạng và phân vị toàn cục chỉ để tham
+# MAGIC khảo. Lưu ý: DBLP có nhiều bản ghi cho cùng một bài (arXiv, hội nghị, tạp chí), trích dẫn bị chia
+# MAGIC giữa các bản.
 
 # COMMAND ----------
 CLASSIC_TITLES = [
@@ -165,13 +166,12 @@ if not classics:
 for row in classics:
     higher = papers_with_pr.filter(F.col("global_pagerank") > row.global_pagerank)
     rank = higher.count() + 1
-    same_year = papers_with_pr.filter(F.col("year") == row.year)
+    year_size = papers_with_pr.filter(F.col("year") == row.year).count()
     year_rank = higher.filter(F.col("year") == row.year).count() + 1
-    top_share = rank / n_ranked
-    verdict = "✅" if top_share <= 0.001 else "⚠️"
+    verdict = "✅" if year_size and year_rank / year_size <= 0.001 else "⚠️"
     print(
-        f"{verdict} hạng {rank:,} (top {top_share:.3%}) | hạng {year_rank:,}/{same_year.count():,} "
-        f"năm {row.year} | {row.title} ({row.venue}, {row.n_citation:,} trích dẫn)"
+        f"{verdict} hạng {year_rank:,}/{year_size:,} năm {row.year} | hạng toàn cục {rank:,} "
+        f"(top {rank / n_ranked:.3%}) | {row.title} ({row.venue}, {row.n_citation:,} trích dẫn)"
     )
 
 # COMMAND ----------
@@ -191,13 +191,18 @@ else:
 # COMMAND ----------
 # MAGIC %md
 # MAGIC ### 4. Multi-Seed Personalized PageRank (PPR) cho Nhà Nghiên Cứu
-# MAGIC Giả lập lịch sử đọc gồm 2 bài báo hạt giống:
+# MAGIC Giả lập lịch sử đọc gồm 2 bài báo hạt giống: hai bài kinh điển ở trên có PageRank cao nhất (dữ
+# MAGIC liệu mẫu thì lấy hai bài PageRank cao nhất). Phép đi ngẫu nhiên đi theo **cả hai chiều** trích dẫn
+# MAGIC (`direction="both"`): bài nền tảng gần như không trích dẫn bài nào trong tập, nên nếu chỉ đi theo
+# MAGIC tài liệu tham khảo thì không tới được đâu; đi ngược lại sẽ gặp các nghiên cứu tiếp nối.
 
 # COMMAND ----------
-sample_seed_ids = [
-    row.id for row in papers_with_pr.sort(F.col("global_pagerank").desc()).limit(2).collect()
-]
-print(f"🎯 Seed papers lịch sử đọc: {sample_seed_ids}")
+seed_rows = sorted(classics, key=lambda r: -r.global_pagerank)[:2] or (
+    papers_with_pr.sort(F.col("global_pagerank").desc()).limit(2).collect()
+)
+sample_seed_ids = [row.id for row in seed_rows]
+for row in seed_rows:
+    print(f"🎯 Seed: {row.title} ({row.venue}, {row.year})")
 
 ppr_df = pr_analyzer.run_personalized_pagerank(
     seed_paper_ids=sample_seed_ids,
@@ -275,6 +280,10 @@ display(
 # MAGIC Hai cộng đồng là một khoảng trống khi **cùng chủ đề** (chung ít nhất 2 fos đặc trưng) nhưng trích
 # MAGIC dẫn nhau **ít hơn kỳ vọng**: `bridge_ratio` = số cạnh thực tế / số cạnh kỳ vọng nếu nối ngẫu nhiên
 # MAGIC theo bậc (configuration model). Hai lĩnh vực không liên quan ít trích dẫn nhau là bình thường.
+# MAGIC - `topic_similarity`: độ giống chủ đề có trọng số IDF, nên chung chủ đề rộng ("Mathematics",
+# MAGIC   "Algorithm") đóng góp rất ít so với chung chủ đề hẹp.
+# MAGIC - Chỉ xét các cặp có kỳ vọng ≥ 10 cạnh: kỳ vọng nhỏ thì không có cạnh nào chưa phải bằng chứng.
+# MAGIC - `gap_score` = `topic_similarity` × (1 − `bridge_ratio`): càng cao càng là khoảng trống rõ rệt.
 
 # COMMAND ----------
 t0 = time.time()
@@ -292,6 +301,8 @@ display(
         "bridge_citations",
         "expected_bridges",
         "bridge_ratio",
+        "topic_similarity",
+        "gap_score",
         "shared_topic_names",
     ).limit(10)
 )
@@ -315,7 +326,7 @@ for r in sorted(severity_counts, key=lambda r: -r["count"]):
     print(f"   {r.audit_severity:<18} {r['count']:,}")
 print("   (LIKELY DATA ERROR: lệch > 1 năm | SELF-CITATION: chung tác giả | REVIEW: cần xem xét)")
 
-# 2. Nhóm trích dẫn chéo: cặp tác giả lặp lại trên nhiều cặp REVIEW
+# 2. Nhóm trích dẫn chéo: cặp tác giả lặp lại trên nhiều cặp REVIEW, trừ cặp từng đứng tên chung
 cartels_df = MotifAnalyzer.find_citation_cartels(reciprocal_df, papers_df, min_pairs=2)
 n_cartels = cartels_df.count()
 if n_cartels > 0:
@@ -330,6 +341,9 @@ else:
 # MAGIC - 💎 **Hidden Gem**: ít trích dẫn nhưng được các bài quan trọng trích dẫn (Chen et al., 2007).
 # MAGIC - 🚨 **Citation Inflation Suspect**: nhiều trích dẫn nhưng hầu như đến từ các bài ít ảnh hưởng,
 # MAGIC   dấu hiệu của vòng trích dẫn hoặc venue kém chất lượng.
+# MAGIC
+# MAGIC Mức kỳ vọng là **trung vị** PageRank trên mỗi trích dẫn của nhóm bài cùng năm, nên vài bài khổng lồ
+# MAGIC (Shannon) không kéo lệch cả nhóm.
 
 # COMMAND ----------
 t0 = time.time()
