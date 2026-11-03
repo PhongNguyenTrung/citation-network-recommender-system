@@ -166,9 +166,9 @@ display(degree_stats)
 # MAGIC %md
 # MAGIC #### `n_citation` (AMiner) so với In-Degree trong tập dữ liệu
 # MAGIC `n_citation` là số trích dẫn AMiner ghi nhận trên toàn bộ nguồn của họ, còn In-Degree chỉ đếm các bài
-# MAGIC **trong tập dữ liệu** trích dẫn bài đó. PageRank chạy trên đồ thị nên chỉ "thấy" In-Degree. Nếu
-# MAGIC `n_citation` < In-Degree thì `n_citation` chắc chắn bị đếm thiếu (hay gặp ở bài cũ), nên các phân tích so
-# MAGIC sánh với PageRank (Feature 4) dùng In-Degree.
+# MAGIC **trong tập dữ liệu** trích dẫn bài đó, nên thường `n_citation` ≥ In-Degree; trường hợp ngược lại là
+# MAGIC `n_citation` bị đếm thiếu. PageRank chạy trên đồ thị nên chỉ "thấy" In-Degree: các phân tích so sánh với
+# MAGIC PageRank (Feature 4) dùng In-Degree để hai đại lượng đo trên cùng một tập trích dẫn.
 
 # COMMAND ----------
 citation_gap = degree_profile_df.withColumn(
@@ -364,16 +364,16 @@ print(f"🏝️ Số bài báo cô lập: {isolated_papers_count:,} ({isolated_r
 # MAGIC
 # MAGIC Từ kết quả phân tích khám phá dữ liệu (EDA), chúng ta rút ra các luận điểm nền tảng cho hệ thống Big Data:
 # MAGIC 1. **Hiện tượng Head-Heavy (Quy luật 80/20)**:
-# MAGIC    - Đa số bài báo có rất ít lượt trích dẫn ($\le 2$), trong khi các bài kinh điển tập trung phần lớn lượng citation.
+# MAGIC    - Trên DBLP V12, 36,9% bài không được bài nào trong tập trích dẫn (In-Degree = 0), trong khi bài nhiều nhất (SIFT) có 22.892. In-Degree có đuôi dài (trung bình 9,3, độ lệch chuẩn 60,6), còn Out-Degree thì không (độ lệch chuẩn 11,8): số trích dẫn nhận được phân bố lũy thừa, số tài liệu tham khảo thì không.
 # MAGIC    - ➡ *Giải pháp:* Cần **Personalized PageRank** để lan truyền trọng số uy tín tới các bài báo liên quan, thay vì chỉ lọc theo số trích dẫn đơn thuần.
 # MAGIC 2. **Vấn đề Cold-Start do Độ Thưa Thớt Cực Cao**:
 # MAGIC    - Mật độ đồ thị cực kỳ thấp (≈ $2 \cdot 10^{-6}$ trên DBLP V12: 45,5 triệu cạnh / 4,9 triệu đỉnh). Ma trận tương tác người dùng - bài báo sẽ bị thưa thớt nghiêm trọng.
 # MAGIC    - ➡ *Giải pháp:* Cần mô hình **MLlib ALS Implicit Matrix Factorization** để học biểu diễn tiềm ẩn (latent vectors), bù đắp cho các cạnh đồ thị bị thiếu.
 # MAGIC 3. **Độ trễ thời gian (Citation Lag) & Age Bias**:
-# MAGIC    - Các bài báo thường cần 2–4 năm để đạt đỉnh trích dẫn. Các bài báo xuất sắc mới xuất bản (1–2 năm) sẽ chịu thiệt thòi lớn.
+# MAGIC    - Độ trễ trích dẫn phổ biến nhất là 2 năm, trung vị 5 năm, trung bình 7,1 năm. Các bài báo xuất sắc mới xuất bản (1–2 năm) sẽ chịu thiệt thòi lớn.
 # MAGIC    - Trích dẫn luôn chảy từ bài mới về bài cũ, nên PageRank ưu tiên bài cũ: mọi so sánh uy tín cần **chuẩn hoá theo năm xuất bản**.
 # MAGIC    - ➡ *Giải pháp:* Phát triển **Feature 3 (Rising Star Predictor)** kết hợp Authority Score và Citation Velocity để phát hiện sớm các ấn phẩm tiềm năng.
-# MAGIC 4. **Chất lượng dữ liệu: trích dẫn ngược thời gian ($\Delta t < 0$), năm bất thường, `n_citation` đếm thiếu**:
-# MAGIC    - $\Delta t = -1$ chủ yếu do preprint hoặc bản xuất bản muộn; $\Delta t \le -2$ là lỗi liên kết tham chiếu hoặc nhiều phiên bản của cùng một bài bị gộp. Đây là **lỗi dữ liệu, không phải gian lận**.
-# MAGIC    - `n_citation` của AMiner bị đếm thiếu ở bài cũ, nên các phân tích so với PageRank dùng In-Degree trong đồ thị.
+# MAGIC 4. **Chất lượng dữ liệu: trích dẫn ngược thời gian ($\Delta t < 0$), năm bất thường, `n_citation` khác In-Degree**:
+# MAGIC    - 0,84% số cạnh có $\Delta t < 0$. Hai phần ba trong số đó là $\Delta t = -1$, chủ yếu do preprint hoặc bản xuất bản muộn; $\Delta t \le -2$ là lỗi liên kết tham chiếu hoặc nhiều phiên bản của cùng một bài bị gộp. Đây là **lỗi dữ liệu, không phải gian lận**.
+# MAGIC    - `n_citation` trung bình gấp khoảng 2 lần In-Degree ở mọi thập kỷ, vì AMiner đếm cả trích dẫn từ ngoài tập. Chỉ 0,78% bài có `n_citation` < In-Degree, chủ yếu là bài thập niên 2010–2020. Các phân tích so với PageRank dùng In-Degree để đo trên cùng một đồ thị.
 # MAGIC    - ➡ *Giải pháp:* **Feature 4 (Predatory Ring Audit)** phân loại các chu trình $A \leftrightarrow B$ thành lỗi dữ liệu / tự trích dẫn / cần xem xét, và chỉ tìm nhóm trích dẫn chéo trong nhóm cần xem xét.
