@@ -295,20 +295,45 @@ research_gaps_df = CommunityDetector.find_research_gaps(
     communities_df, citations_df, papers_df, min_community_size=MIN_COMMUNITY_SIZE
 )
 print(f"⏱️ Research gaps: {research_gaps_df.count():,} cặp cộng đồng liên quan trong {time.time() - t0:.1f}s")
+# Tính top 10 một lần rồi dựng DataFrame nhỏ, tránh tính lại cả chuỗi crossJoin khi join thêm
+top_gap_rows = research_gaps_df.limit(10).collect()
+top_gaps = spark.createDataFrame(top_gap_rows, schema=research_gaps_df.schema)
+
+# Hồ sơ hai cộng đồng: cùng năm, khác venue → khoảng trống liên ngành;
+# lệch nhiều năm → hai thời kỳ của một lĩnh vực; cùng venue → LPA tách một lĩnh vực
+gap_ids = [r.comm_a for r in top_gap_rows] + [r.comm_b for r in top_gap_rows]
+profiles = CommunityDetector.community_profiles(
+    communities_df.filter(F.col("community").isin(gap_ids)), papers_df
+)
+
+
+def profile_of(side: str):
+    return profiles.select(
+        F.col("community").alias(f"comm_{side}"),
+        F.col("median_year").alias(f"year_{side}"),
+        F.col("top_venues").alias(f"venues_{side}"),
+    )
+
+
 print("--- Top 10 Khoảng trống nghiên cứu (cùng chủ đề, ít trích dẫn qua lại nhất) ---")
 display(
-    research_gaps_df.select(
+    top_gaps.join(profile_of("a"), on="comm_a", how="left")
+    .join(profile_of("b"), on="comm_b", how="left")
+    .select(
         "comm_a",
         "comm_b",
         "size_a",
         "size_b",
         "bridge_citations",
         "expected_bridges",
-        "bridge_ratio",
-        "topic_similarity",
         "gap_score",
         "shared_topic_names",
-    ).limit(10)
+        "year_a",
+        "year_b",
+        "venues_a",
+        "venues_b",
+    )
+    .sort(F.col("gap_score").desc())
 )
 
 # COMMAND ----------
@@ -342,12 +367,16 @@ else:
 # COMMAND ----------
 # MAGIC %md
 # MAGIC #### PageRank so với số trích dẫn (so sánh trong nhóm bài cùng năm)
-# MAGIC - 💎 **Hidden Gem**: ít trích dẫn nhưng được các bài quan trọng trích dẫn (Chen et al., 2007).
-# MAGIC - 🚨 **Citation Inflation Suspect**: nhiều trích dẫn nhưng hầu như đến từ các bài ít ảnh hưởng,
-# MAGIC   dấu hiệu của vòng trích dẫn hoặc venue kém chất lượng.
-# MAGIC
 # MAGIC Mức kỳ vọng là **trung vị** PageRank trên mỗi trích dẫn của nhóm bài cùng năm, nên vài bài khổng lồ
-# MAGIC (Shannon) không kéo lệch cả nhóm.
+# MAGIC (Shannon) không kéo lệch cả nhóm. Mỗi loại lấy 1% ở hai đầu của nhóm năm:
+# MAGIC - 💎 **Hidden Gem**: top 1%, ≥ 3 trích dẫn, được các bài quan trọng trích dẫn (Chen et al., 2007).
+# MAGIC   Ngưỡng 3 trích dẫn loại các bài chỉ "ăn theo" một bài khổng lồ có danh sách tham khảo bị cụt.
+# MAGIC - 🚨 **Citation Inflation Suspect**: 1% thấp nhất, ≥ 10 trích dẫn, xuất bản từ năm 2000: trích dẫn
+# MAGIC   chủ yếu đến từ các bài ít ảnh hưởng. Bài cũ hơn được loại vì chúng chủ yếu được các bài trẻ hơn
+# MAGIC   hàng chục năm trích dẫn, PageRank thấp của các bài đó không nói lên việc thao túng.
+# MAGIC
+# MAGIC 🚨 một mình là bằng chứng yếu; bằng chứng mạnh nhất là bài vừa 🚨 vừa nằm trong cặp trích dẫn
+# MAGIC qua lại `REVIEW`.
 
 # COMMAND ----------
 t0 = time.time()
@@ -373,10 +402,29 @@ display(
     .select(*anomaly_columns)
     .limit(10)
 )
+suspects_df = anomalies_df.filter(F.col("verdict").startswith("🚨"))
 print("--- Top 10 Citation Inflation Suspects ---")
 display(
-    anomalies_df.filter(F.col("verdict").startswith("🚨"))
-    .sort(F.col("anomaly_ratio").asc(), F.col("citations").desc())
+    suspects_df.sort(F.col("anomaly_ratio").asc(), F.col("citations").desc())
+    .select(*anomaly_columns)
+    .limit(10)
+)
+
+# Bằng chứng kết hợp: 🚨 và nằm trong cặp trích dẫn qua lại REVIEW
+review_papers = (
+    reciprocal_df.filter(F.col("audit_severity") == "REVIEW")
+    .select(F.col("paper_a").alias("id"))
+    .union(
+        reciprocal_df.filter(F.col("audit_severity") == "REVIEW").select(
+            F.col("paper_b").alias("id")
+        )
+    )
+    .distinct()
+)
+strong_suspects = suspects_df.join(review_papers, on="id", how="left_semi")
+print(f"🚨🔁 {strong_suspects.count():,} bài vừa là Inflation Suspect vừa nằm trong cặp REVIEW")
+display(
+    strong_suspects.sort(F.col("anomaly_ratio").asc(), F.col("citations").desc())
     .select(*anomaly_columns)
     .limit(10)
 )
