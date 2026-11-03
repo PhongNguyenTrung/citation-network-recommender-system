@@ -138,13 +138,15 @@ class MotifAnalyzer:
         """Author pairs that repeatedly cite each other through REVIEW reciprocal pairs.
 
         A single reciprocal pair is weak evidence; the same two authors appearing on opposite
-        sides of `min_pairs` or more distinct pairs is the citation-cartel pattern.
+        sides of `min_pairs` or more distinct pairs is the citation-cartel pattern. Pairs who
+        have co-authored any paper are collaborators (members of one research group publishing
+        companion papers) and are dropped.
         """
         authors = papers_df.select("id", F.explode(_author_keys()).alias("author"))
         review = classified_df.filter(F.col("audit_severity") == SEVERITY_REVIEW).select(
             "paper_a", "paper_b"
         )
-        return (
+        candidates = (
             review.join(
                 authors.select(F.col("id").alias("paper_a"), F.col("author").alias("author_x")),
                 on="paper_a",
@@ -162,7 +164,25 @@ class MotifAnalyzer:
             .groupBy("author_1", "author_2")
             .agg(F.countDistinct("paper_a", "paper_b").alias("reciprocal_pairs"))
             .filter(F.col("reciprocal_pairs") >= min_pairs)
-            .sort(F.col("reciprocal_pairs").desc())
+        )
+
+        # Co-authorship restricted to candidate authors, so papers with hundreds of authors
+        # don't expand into all their author pairs
+        involved = (
+            candidates.select(F.col("author_1").alias("author"))
+            .union(candidates.select(F.col("author_2").alias("author")))
+            .distinct()
+        )
+        candidate_authorship = authors.join(involved, on="author", how="left_semi")
+        collaborators = (
+            candidate_authorship.select("id", F.col("author").alias("author_1"))
+            .join(candidate_authorship.select("id", F.col("author").alias("author_2")), on="id")
+            .filter(F.col("author_1") < F.col("author_2"))
+            .select("author_1", "author_2")
+            .distinct()
+        )
+        return candidates.join(collaborators, on=["author_1", "author_2"], how="left_anti").sort(
+            F.col("reciprocal_pairs").desc()
         )
 
     @staticmethod
@@ -180,9 +200,12 @@ class MotifAnalyzer:
         Every vertex receives a teleport floor of PageRank regardless of in-links, so only the
         excess above that floor (taken as the minimum observed score) is attributable to
         citations. Within each publication-year cohort:
-            Excess        = PageRank - min(PageRank)
-            CitationShare = (citations + smoothing) / (cohort citations + smoothing * cohort size)
-            AnomalyRatio  = Excess / (CitationShare * cohort Excess)
+            Excess          = PageRank - min(PageRank)
+            ExcessPerCite   = Excess / (citations + smoothing)
+            ExpectedExcess  = (citations + smoothing) * median(ExcessPerCite of cited papers)
+            AnomalyRatio    = Excess / ExpectedExcess
+        The median, unlike a cohort-wide share, is not pulled up by a few giants (Shannon in the
+        1940s cohort), which would make every ordinary paper of their year look deflated.
 
         `citations` is the in-graph in-degree when `edges_df` is given (consistent with the
         graph PageRank ran on), else the dataset's `n_citation`. Cohorts remove the age bias of
@@ -235,18 +258,19 @@ class MotifAnalyzer:
             )
             .drop("year_size")
         )
-        cohort_stats = with_cohort.groupBy("cohort").agg(
-            (F.sum("citations") + F.count("*") * F.lit(smoothing)).alias("citation_pool"),
-            F.sum(excess).alias("cohort_excess"),
+        excess_per_citation = excess / (F.col("citations") + F.lit(smoothing))
+        cohort_stats = (
+            with_cohort.filter(F.col("citations") > 0)
+            .groupBy("cohort")
+            .agg(F.percentile_approx(excess_per_citation, 0.5).alias("median_per_citation"))
         )
 
-        expected_excess = (
-            (F.col("citations") + F.lit(smoothing))
-            / F.col("citation_pool")
-            * F.col("cohort_excess")
+        # Cohorts without any cited paper have no median: nothing is expected there
+        expected_excess = (F.col("citations") + F.lit(smoothing)) * F.coalesce(
+            F.col("median_per_citation"), F.lit(0.0)
         )
         scored = (
-            with_cohort.join(cohort_stats, on="cohort", how="inner")
+            with_cohort.join(cohort_stats, on="cohort", how="left")
             .withColumn("expected_pagerank", (F.lit(baseline) + expected_excess).cast("double"))
             .withColumn(
                 "anomaly_ratio",
@@ -254,7 +278,7 @@ class MotifAnalyzer:
                 .otherwise(F.lit(0.0))
                 .cast("double"),
             )
-            .drop("citation_pool", "cohort_excess")
+            .drop("median_per_citation")
         )
 
         return scored.withColumn(

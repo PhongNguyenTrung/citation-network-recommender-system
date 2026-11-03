@@ -326,10 +326,17 @@ def test_reciprocal_cycles_classified_and_grouped_into_cartels():
                 ("new", 2005, [("q", "Q")]),
                 ("n1", None, [("r", "R")]),
                 ("n2", 2001, None),
+                # u and v cite each other twice but also co-author g3: collaborators
+                ("g1", 2012, [("u", "U")]),
+                ("g2", 2012, [("v", "V")]),
+                ("h1", 2013, [("u", "U")]),
+                ("h2", 2013, [("v", "V")]),
+                ("g3", 2014, [("u", "U"), ("v", "V")]),
             ],
             "id string, year int, authors array<struct<id:string,name:string>>",
         )
         pairs = [("a1", "a2"), ("b1", "b2"), ("s1", "s2"), ("old", "new"), ("n1", "n2")]
+        pairs += [("g1", "g2"), ("h1", "h2")]
         edges = spark.createDataFrame(
             [edge for a, b in pairs for edge in ((a, b), (b, a))], ["src", "dst"]
         )
@@ -342,6 +349,8 @@ def test_reciprocal_cycles_classified_and_grouped_into_cartels():
             ("s1", "s2"): SEVERITY_SELF_CITATION,
             ("new", "old"): SEVERITY_DATA_ERROR,
             ("n1", "n2"): SEVERITY_REVIEW,  # unknown year gap and authors: kept for review
+            ("g1", "g2"): SEVERITY_REVIEW,
+            ("h1", "h2"): SEVERITY_REVIEW,
         }
 
         cartels = MotifAnalyzer.find_citation_cartels(classified, papers, min_pairs=2).collect()
@@ -413,13 +422,121 @@ def test_research_gaps_require_shared_specific_topics():
         community_topics = CommunityDetector.community_topics(communities, papers, top_k=3)
         assert "Computer science" not in {r["topic"] for r in community_topics.collect()}
 
-        gaps = CommunityDetector.find_research_gaps(
-            communities, edges, papers, min_community_size=3, min_shared_topics=2
-        ).collect()
+        def gaps(min_expected_bridges: float) -> list:
+            return CommunityDetector.find_research_gaps(
+                communities,
+                edges,
+                papers,
+                min_community_size=3,
+                min_shared_topics=2,
+                min_expected_bridges=min_expected_bridges,
+            ).collect()
+
+        found = gaps(min_expected_bridges=1.0)
         # Other pairs share only the generic "Computer science": unrelated, not a gap
-        assert [(r["comm_a"], r["comm_b"]) for r in gaps] == [("A", "B")]
-        assert gaps[0]["shared_topic_names"] == ["Computer vision", "Machine learning"]
-        assert gaps[0]["topic_similarity"] == 1.0
+        assert [(r["comm_a"], r["comm_b"]) for r in found] == [("A", "B")]
+        assert found[0]["shared_topic_names"] == ["Computer vision", "Machine learning"]
+        assert found[0]["topic_similarity"] == 1.0
+        # volumes A=3, B=3 over 4 edges: expected 9/8 bridges, 1 observed
+        assert found[0]["gap_score"] == pytest.approx(1 - 8 / 9)
+        # Too few expected bridges for the shortfall to mean anything
+        assert gaps(min_expected_bridges=2.0) == []
+    finally:
+        spark.stop()
+
+
+def test_research_gaps_weight_topics_by_specificity():
+    spark = SparkSessionManager().build()
+    try:
+        broad = ["Mathematics", "Algorithm"]
+        topics = {
+            "A": broad + ["Cryptography", "Lattices"],
+            "B": broad + ["Cryptography", "Lattices"],
+            "C": broad + ["Databases", "Indexing"],
+            "D": broad + ["Networking", "Wireless"],
+        }
+        topics.update({c: [f"Topic {c}", f"Field {c}"] for c in "EFGHI"})
+        papers = spark.createDataFrame(
+            [(f"{c}{i}", [(t, 0.5) for t in topics[c]]) for c in topics for i in range(2)],
+            "id string, fos array<struct<name:string,w:double>>",
+        )
+        communities = spark.createDataFrame(
+            [(f"{c}{i}", c) for c in topics for i in range(2)], ["id", "community"]
+        )
+        # Only internal citations: every pair of communities has zero bridges
+        edges = spark.createDataFrame([(f"{c}0", f"{c}1") for c in topics], ["src", "dst"])
+
+        gaps = {
+            (r["comm_a"], r["comm_b"]): r
+            for r in CommunityDetector.find_research_gaps(
+                communities, edges, papers, min_community_size=2, min_expected_bridges=0.0
+            ).collect()
+        }
+        # Broad fields sit in 4 of 9 communities: shared, but they weigh little
+        assert gaps[("A", "B")]["topic_similarity"] == 1.0
+        assert gaps[("A", "C")]["shared_topic_names"] == broad[::-1]
+        assert gaps[("A", "C")]["topic_similarity"] < 0.25 < 2 / 6
+        assert gaps[("A", "B")]["gap_score"] > gaps[("A", "C")]["gap_score"]
+    finally:
+        spark.stop()
+
+
+def test_pagerank_anomalies_robust_to_giants_in_a_cohort():
+    spark = SparkSessionManager().build()
+    try:
+        rows = [("giant", 1, 10.01)] + [(f"normal_{i}", 10, 0.12) for i in range(4)]
+        rows += [("floor", 0, 0.01)]
+        papers = spark.createDataFrame(
+            [(pid, "t", "v", 2020, 0) for pid, _, _ in rows],
+            ["id", "title", "venue", "year", "n_citation"],
+        )
+        pagerank = spark.createDataFrame(
+            [(pid, pr) for pid, _, pr in rows], ["id", "global_pagerank"]
+        )
+        edges = spark.createDataFrame(
+            [(f"c_{pid}_{i}", pid) for pid, k, _ in rows for i in range(k)], ["src", "dst"]
+        )
+
+        verdicts = {
+            row["id"]: row["verdict"]
+            for row in MotifAnalyzer.detect_pagerank_anomalies(
+                papers, pagerank, edges_df=edges
+            ).collect()
+        }
+        # A cohort-wide share would make the giant's excess the yardstick and flag the
+        # ordinary papers as inflated; the median keeps them normal
+        assert verdicts["giant"] == VERDICT_GEM
+        assert {verdicts[f"normal_{i}"] for i in range(4)} == {VERDICT_NORMAL}
+    finally:
+        spark.stop()
+
+
+def test_personalized_pagerank_reaches_citing_papers_from_dangling_seed():
+    spark = SparkSessionManager().build()
+    try:
+        # "classic" cites nothing in the dataset; later papers build on it
+        vertices = spark.createDataFrame(
+            [(pid,) for pid in ("classic", "follow_1", "follow_2", "distant")], ["id"]
+        )
+        edges = spark.createDataFrame(
+            [("follow_1", "classic"), ("follow_2", "follow_1"), ("distant", "follow_2")],
+            ["src", "dst"],
+        )
+        analyzer = PageRankAnalyzer(vertices_df=vertices, edges_df=edges)
+
+        def scores(direction: str) -> dict[str, float]:
+            ppr = analyzer.run_personalized_pagerank(["classic"], max_iter=10, direction=direction)
+            return {row["id"]: row["ppr_score"] for row in ppr.collect()}
+
+        along_references = scores("out")
+        assert along_references["follow_1"] == 0.0 and along_references["follow_2"] == 0.0
+
+        both_ways = scores("both")
+        assert min(both_ways[p] for p in ("follow_1", "follow_2", "distant")) > 0.0
+        assert both_ways["follow_1"] > both_ways["distant"]
+
+        with pytest.raises(ValueError):
+            analyzer.run_personalized_pagerank(["classic"], direction="in")
     finally:
         spark.stop()
 

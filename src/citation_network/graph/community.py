@@ -190,8 +190,10 @@ class CommunityDetector:
     ) -> DataFrame:
         """Top fields of study (`fos`) of each community, ranked by summed fos weight.
 
-        Topics in the top `top_k` of at least `generic_share` of the communities (e.g.
-        "Computer science" in DBLP) describe no community in particular and are dropped.
+        `idf` = ln(communities / communities with the topic in their top `top_k`) measures how
+        specific a topic is: broad fields such as "Mathematics" or "Algorithm" sit in many
+        communities and weigh little. Topics in the top `top_k` of at least `generic_share` of
+        the communities (e.g. "Computer science" in DBLP) are dropped altogether.
         """
         fos = papers_df.select("id", F.explode("fos").alias("f")).select(
             "id",
@@ -210,15 +212,18 @@ class CommunityDetector:
         )
 
         n_communities = ranked.select("community").distinct().count()
-        generic = (
-            ranked.groupBy("topic")
-            .agg(F.count("*").alias("n"))
-            .filter(F.col("n") >= generic_share * n_communities)
+        topic_counts = ranked.groupBy("topic").agg(F.count("*").alias("n"))
+        with_idf = ranked.join(
+            topic_counts.select(
+                "topic", F.log(F.lit(float(max(n_communities, 1))) / F.col("n")).alias("idf")
+            ),
+            on="topic",
         )
         # Generic topics only matter when there are several communities to compare
         if n_communities < 2:
-            return ranked
-        return ranked.join(generic, on="topic", how="left_anti")
+            return with_idf
+        generic = topic_counts.filter(F.col("n") >= generic_share * n_communities)
+        return with_idf.join(generic, on="topic", how="left_anti")
 
     @staticmethod
     def find_research_gaps(
@@ -229,16 +234,25 @@ class CommunityDetector:
         top_k: int = 10,
         min_shared_topics: int = 2,
         generic_share: float = 0.5,
+        min_expected_bridges: float = 10.0,
     ) -> DataFrame:
         """Pairs of topically related communities that cite each other less than expected.
 
         Unrelated fields rarely cite each other, which is no gap. A research gap is a pair of
         communities sharing at least `min_shared_topics` of their top fields of study while
-        their `bridge_ratio` (observed / expected bridges) is low. Sorted by `bridge_ratio`.
+        citing each other less than expected (`bridge_ratio` < 1).
+
+        - `topic_similarity`: IDF-weighted Jaccard of the two topic sets, so sharing specific
+          fields counts far more than sharing broad ones.
+        - `min_expected_bridges`: with few expected bridges, observing none is not evidence of
+          a gap (P(0 | 2.7 expected) is about 7%), so such pairs are dropped.
+        - `gap_score` = topic_similarity * (1 - bridge_ratio), the sort key.
         `top_k` and `generic_share` are passed to `community_topics`.
         """
         bridges = CommunityDetector.compute_bridge_density(
             communities_df, edges_df, min_community_size=min_community_size
+        ).filter(
+            (F.col("expected_bridges") >= min_expected_bridges) & (F.col("bridge_ratio") < 1.0)
         )
         large = (
             communities_df.groupBy("community")
@@ -250,34 +264,42 @@ class CommunityDetector:
             papers_df,
             top_k=top_k,
             generic_share=generic_share,
-        ).select("community", "topic")
-        n_topics = topics.groupBy("community").agg(F.count("*").alias("n_topics"))
+        ).select("community", "topic", "idf")
+        topic_mass = topics.groupBy("community").agg(F.sum("idf").alias("mass"))
 
+        union_mass = F.col("mass_a") + F.col("mass_b") - F.col("shared_mass")
         shared = (
-            topics.select(F.col("community").alias("comm_a"), "topic")
+            topics.select(F.col("community").alias("comm_a"), "topic", "idf")
             .join(topics.select(F.col("community").alias("comm_b"), "topic"), on="topic")
             .filter(F.col("comm_a") < F.col("comm_b"))
             .groupBy("comm_a", "comm_b")
             .agg(
                 F.count("*").alias("shared_topics"),
+                F.sum("idf").alias("shared_mass"),
                 F.array_sort(F.collect_list("topic")).alias("shared_topic_names"),
             )
             .filter(F.col("shared_topics") >= min_shared_topics)
             .join(
-                n_topics.select(F.col("community").alias("comm_a"), F.col("n_topics").alias("n_a")),
+                topic_mass.select(
+                    F.col("community").alias("comm_a"), F.col("mass").alias("mass_a")
+                ),
                 on="comm_a",
             )
             .join(
-                n_topics.select(F.col("community").alias("comm_b"), F.col("n_topics").alias("n_b")),
+                topic_mass.select(
+                    F.col("community").alias("comm_b"), F.col("mass").alias("mass_b")
+                ),
                 on="comm_b",
             )
             .withColumn(
                 "topic_similarity",
-                F.col("shared_topics") / (F.col("n_a") + F.col("n_b") - F.col("shared_topics")),
+                F.when(union_mass > 0, F.col("shared_mass") / union_mass).otherwise(F.lit(0.0)),
             )
-            .drop("n_a", "n_b")
+            .drop("shared_mass", "mass_a", "mass_b")
         )
 
-        return bridges.join(shared, on=["comm_a", "comm_b"], how="inner").sort(
-            F.col("bridge_ratio").asc(), F.col("topic_similarity").desc()
+        return (
+            bridges.join(shared, on=["comm_a", "comm_b"], how="inner")
+            .withColumn("gap_score", F.col("topic_similarity") * (1.0 - F.col("bridge_ratio")))
+            .sort(F.col("gap_score").desc(), F.col("expected_bridges").desc())
         )

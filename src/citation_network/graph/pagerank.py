@@ -67,11 +67,20 @@ class PageRankAnalyzer:
         seed_paper_ids: list[str],
         max_iter: int = 15,
         weights: list[float] | None = None,
+        direction: str = "both",
     ) -> DataFrame:
         """Personalized PageRank biased towards seed papers a researcher has read or cited.
 
         Supports multi-seed personalization by aggregating individual seed walk distributions.
+
+        `direction="out"` walks along references only, like global PageRank. A walk from an old
+        or foundational seed then dies quickly: its references mostly lie outside the dataset,
+        so almost every paper scores 0. `direction="both"` (default) also walks from a paper to
+        the papers citing it, reaching follow-up work, which is what a reader wants next.
+        GraphFrames PageRank is directed, so "both" always runs the native engine.
         """
+        if direction not in ("out", "both"):
+            raise ValueError('direction must be "out" or "both"')
         if not seed_paper_ids:
             return self.run_global_pagerank(max_iter=max_iter).withColumnRenamed(
                 "global_pagerank", "ppr_score"
@@ -87,8 +96,12 @@ class PageRankAnalyzer:
                 [w / w_sum for w in weights] if w_sum > 0 else [1.0 / num_seeds] * num_seeds
             )
 
+        use_graphframes = (
+            direction == "out" and self.graph is not None and hasattr(self.graph, "pageRank")
+        )
+
         # Single seed with GraphFrames
-        if self.graph is not None and hasattr(self.graph, "pageRank") and num_seeds == 1:
+        if use_graphframes and num_seeds == 1:
             results = self.graph.pageRank(
                 resetProbability=self.reset_prob,
                 maxIter=max_iter,
@@ -100,7 +113,7 @@ class PageRankAnalyzer:
             )
 
         # Multi-seed with GraphFrames
-        if self.graph is not None and hasattr(self.graph, "pageRank"):
+        if use_graphframes:
             combined_df = None
             for seed_id, weight in zip(seed_paper_ids, norm_weights, strict=False):
                 single_res = self.graph.pageRank(
@@ -130,7 +143,10 @@ class PageRankAnalyzer:
 
         # Native distributed PySpark multi-seed power iteration
         return self._run_native_pagerank(
-            max_iter=max_iter, seed_paper_ids=seed_paper_ids, weights=norm_weights
+            max_iter=max_iter,
+            seed_paper_ids=seed_paper_ids,
+            weights=norm_weights,
+            undirected=direction == "both",
         ).withColumnRenamed("score", "ppr_score")
 
     def _run_native_pagerank(
@@ -138,16 +154,21 @@ class PageRankAnalyzer:
         max_iter: int = 15,
         seed_paper_ids: list[str] | None = None,
         weights: list[float] | None = None,
+        undirected: bool = False,
     ) -> DataFrame:
         """Pure Spark SQL distributed PageRank algorithm using power iteration.
 
         Ensures 100% functionality on environments without the GraphFrames JAR.
+        `undirected=True` lets the walk follow citations in both directions.
         """
         if self.vertices_df is None or self.edges_df is None:
             raise ValueError("Vertices and edges DataFrames must be provided for native PageRank.")
 
         v_df = self.vertices_df.select("id").distinct()
-        e_df = self.edges_df.select("src", "dst").distinct()
+        e_df = self.edges_df.select("src", "dst")
+        if undirected:
+            e_df = e_df.union(e_df.select(F.col("dst").alias("src"), F.col("src").alias("dst")))
+        e_df = e_df.distinct()
 
         n_vertices = v_df.count()
         if n_vertices == 0:
