@@ -158,7 +158,7 @@ stats = papers_df.agg(
 ).collect()[0]
 print(
     f"📅 Năm xuất bản: {stats['min_year']} – {stats['max_year']} | "
-    f"thiếu năm: {stats['missing_year'] or 0:,} bài (gồm năm giả 1899 đã chuyển thành null)"
+    f"thiếu năm: {stats['missing_year'] or 0:,} bài (gồm năm giả 1800, 1899 đã chuyển thành null)"
 )
 print(f"0️⃣ Tỷ lệ bài có n_citation = 0: {stats['zero_citation_share']:.2%}")
 print(f"❓ Tỷ lệ bài không rõ venue: {stats['unknown_venue_share']:.2%}")
@@ -169,7 +169,7 @@ display(papers_df.groupBy("venue").count().sort(F.col("count").desc()).limit(10)
 # COMMAND ----------
 # MAGIC %md
 # MAGIC #### Năm bất thường (trước 1900)
-# MAGIC Năm giả 1899 đã được chuyển thành null. Các bài còn lại trước 1900 cần đọc qua: nếu tiêu đề cho thấy
+# MAGIC Năm giả 1800 và 1899 đã được chuyển thành null. Các bài còn lại trước 1900 cần đọc qua: nếu tiêu đề cho thấy
 # MAGIC năm không khớp (bài về máy tính, sách hiện đại) thì đó cũng là năm giả, cần bổ sung vào
 # MAGIC `_PLACEHOLDER_YEARS` trong `src/citation_network/data/ingestion.py`.
 

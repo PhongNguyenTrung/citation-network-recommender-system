@@ -16,9 +16,10 @@ from .schemas import get_paper_schema
 # Array brackets / separating commas around a one-record-per-line JSON array element
 _ARRAY_DELIMITERS = r"^[\[,\s]+|[\],\s]+$"
 
-# Placeholder years in the source data. DBLP v12 stamps 1899 on ~1,260 records whose real
-# year is unknown, e.g. AFIPS proceedings from the 1960s-70s and books from the 1990s.
-_PLACEHOLDER_YEARS = [1899]
+# Placeholder years in the source data, stamped by DBLP v12 on records whose real year is
+# unknown: 1899 on ~1,260 records (AFIPS proceedings from the 1960s-70s, books from the 1990s)
+# and 1800 on 3 modern papers (e.g. GDCC, a 1990s parallel logic programming language).
+_PLACEHOLDER_YEARS = [1800, 1899]
 
 
 class DataIngestionPipeline:

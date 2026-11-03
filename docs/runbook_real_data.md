@@ -41,7 +41,7 @@ sang dữ liệu mẫu.
   | `papers` | 4.894.081 bài |
   | `citations` | 45.564.149 cạnh |
   | Tỷ lệ cạnh giữ lại | 100,00% |
-  | Thiếu năm | ≥ 1.260 bài (năm giả 1899 đã chuyển thành null) |
+  | Thiếu năm | ≥ 1.263 bài (năm giả 1800 và 1899 đã chuyển thành null) |
 
 - Đọc danh sách **bài có năm trước 1900** ở cuối notebook. Nếu tiêu đề cho thấy năm không khớp,
   thêm năm đó vào `_PLACEHOLDER_YEARS` trong `src/citation_network/data/ingestion.py` rồi chạy lại từ bước 0.
