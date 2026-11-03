@@ -138,15 +138,22 @@ def test_load_json_lines_with_string_venue(tmp_path):
         [
             '{"id": "p1", "title": "A", "venue": "KDD", "references": ["p2"]}',
             '{"id": "p2", "title": "B", "venue": null, "year": 0}',
+            '{"id": "p3", "title": "C", "year": 1899}',
+            '{"id": "p4", "title": "D", "year": 1854}',
         ],
     )
     spark = SparkSessionManager().build()
     try:
         papers_df, citations_df = DataIngestionPipeline(spark).process(str(jsonl))
         rows = {row.id: row for row in papers_df.collect()}
-        assert {pid: row.venue for pid, row in rows.items()} == {"p1": "KDD", "p2": "Unknown"}
-        # Missing or invalid years stay null instead of a 0 sentinel
-        assert rows["p1"].year is None and rows["p2"].year is None
+        assert rows["p1"].venue == "KDD" and rows["p2"].venue == "Unknown"
+        # Missing, invalid and placeholder (1899) years stay null; genuine old years are kept
+        assert {pid: row.year for pid, row in rows.items()} == {
+            "p1": None,
+            "p2": None,
+            "p3": None,
+            "p4": 1854,
+        }
         assert citations_df.count() == 1
     finally:
         spark.stop()
