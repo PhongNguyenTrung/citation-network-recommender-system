@@ -315,6 +315,26 @@ print("--- Top 15 Từ khóa nghiên cứu phổ biến nhất ---")
 display(top_keywords.limit(15))
 
 # COMMAND ----------
+# DBLP V12 không có trường `keywords`: chủ đề nằm trong `fos` (Field of Study, kèm trọng số w).
+# Feature 2 (Research Gap) dùng `fos` để gắn nhãn chủ đề cho cộng đồng.
+fos_coverage = papers_df.agg(
+    F.avg((F.size(F.coalesce(F.col("fos"), F.array())) > 0).cast("double")).alias("share"),
+    F.avg(F.size(F.coalesce(F.col("fos"), F.array()))).alias("avg_fos"),
+).collect()[0]
+print(
+    f"🏷️ Bài có fos: {fos_coverage.share:.2%} | trung bình {fos_coverage.avg_fos:.1f} fos mỗi bài"
+)
+
+top_fos = (
+    papers_df.select(F.explode("fos").alias("f"))
+    .groupBy(F.col("f.name").alias("fos"))
+    .agg(F.count("*").alias("papers"), F.round(F.avg("f.w"), 3).alias("avg_weight"))
+    .sort(F.col("papers").desc())
+)
+print("--- Top 15 Lĩnh vực nghiên cứu (fos) phổ biến nhất ---")
+display(top_fos.limit(15))
+
+# COMMAND ----------
 # MAGIC %md
 # MAGIC ### 8. Phân tích Độ Thưa Thớt Đồ Thị (Graph Sparsity & Connectivity)
 # MAGIC Trong mạng lưới học thuật, độ thưa thớt là nhân tố quyết định kiến trúc thuật toán:
