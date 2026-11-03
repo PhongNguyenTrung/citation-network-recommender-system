@@ -59,7 +59,8 @@ Other pieces:
 - `notebooks/*.py` are Databricks source-format notebooks (`# COMMAND ----------`, `# MAGIC`). They add `src/` to `sys.path` themselves. Ruff relaxes F821/E402/F401 for them.
 - Real data flow on Databricks:
   - `notebooks/00_ingest_aminer.py` parses the raw dump once into Delta tables `aminer_raw` (bronze), then `papers` and `citations` (silver), under `workspace.default`.
-  - Notebook 03 reads those tables when they exist (otherwise it falls back to `data/sample/`) and saves `global_pagerank`, `communities` and `pagerank_anomalies`.
+  - Notebooks 02 and 03 read those tables on Databricks and raise if they are missing (they use `data/sample/` only when run locally). Notebook 03 saves `global_pagerank`, `communities` and `pagerank_anomalies`.
+  - Notebook 00 drops all derived tables and graph checkpoints before rebuilding (`RESET_DERIVED`). The full run order and expected numbers are in `docs/runbook_real_data.md`.
 - `streamlit_app/app.py` is a standalone pandas/plotly demo that reads `data/sample/sample_papers.json` directly. It doesn't use Spark or the `citation_network` package.
 - `data/sample/sample_papers.json` is a tiny handcrafted fixture (ids `p_001`...) used by tests via the `sample_data_path` fixture. `tier1_papers.json` is the larger synthetic set. Real datasets go in `data/raw/` (gitignored).
 - Design docs: `docs/architecture.md` (system design), `docs/detailed_implementation_plan.md` (algorithm formulations and roadmap).

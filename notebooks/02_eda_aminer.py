@@ -62,16 +62,20 @@ TARGET_SCHEMA = "workspace.default"
 PAPERS_TABLE = f"{TARGET_SCHEMA}.papers"
 CITATIONS_TABLE = f"{TARGET_SCHEMA}.citations"
 
-if (
-    ON_DATABRICKS
-    and spark.catalog.tableExists(PAPERS_TABLE)
-    and spark.catalog.tableExists(CITATIONS_TABLE)
-):
+if ON_DATABRICKS:
+    missing_tables = [
+        t for t in (PAPERS_TABLE, CITATIONS_TABLE) if not spark.catalog.tableExists(t)
+    ]
+    if missing_tables:
+        raise RuntimeError(
+            f"Chưa có bảng {missing_tables}: chạy notebook 00_ingest_aminer trước "
+            "(xem docs/runbook_real_data.md)."
+        )
     print(f"📂 Sử dụng bảng Delta: {PAPERS_TABLE}, {CITATIONS_TABLE}")
     papers_df = spark.table(PAPERS_TABLE)
     citations_df = spark.table(CITATIONS_TABLE)
 else:
-    # Fallback: dataset Tier 1B benchmark, hoặc dữ liệu mẫu
+    # Chạy local: dataset Tier 1B benchmark, hoặc dữ liệu mẫu
     data_candidates = [
         os.path.join(repo_root, "data", "sample", "tier1_papers.json"),
         "data/sample/tier1_papers.json",
