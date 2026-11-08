@@ -130,3 +130,7 @@ credentials.json
 # Databricks CLI and sync
 .databricks/
 databricks-sync/
+
+.databricks
+databricks*
+nb_*_result.md

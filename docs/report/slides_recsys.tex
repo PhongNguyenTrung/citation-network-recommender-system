@@ -1,0 +1,302 @@
+\documentclass[14pt,a4paper]{extarticle}
+
+% --- FONT & VIETNAMESE SUPPORT (XeTeX / Tectonic Native) ---
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T5]{fontenc}
+  \usepackage[vietnamese]{babel}
+\else
+  \usepackage{fontspec}
+  \setmainfont{texgyretermes}[Extension=.otf,
+    UprightFont=*-regular, BoldFont=*-bold,
+    ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+  \setsansfont{texgyreheros}[Extension=.otf,
+    UprightFont=*-regular, BoldFont=*-bold,
+    ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+  \setmonofont{texgyrecursor}[Extension=.otf,
+    UprightFont=*-regular, BoldFont=*-bold,
+    ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+  \usepackage[vietnamese]{babel}
+\fi
+
+% --- LANDSCAPE GEOMETRY FOR SLIDE PRESENTATION ---
+\usepackage[a4paper, landscape, top=10mm, bottom=12mm, left=12mm, right=12mm]{geometry}
+\usepackage{amsmath}
+\ifPDFTeX\else
+  \usepackage{unicode-math}
+  \setmathfont{texgyretermes-math.otf}
+\fi
+\usepackage{microtype}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, shapes.geometric, calc}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage[most]{tcolorbox}
+\usepackage[colorlinks=true, linkcolor=NavyBlue, citecolor=NavyBlue, urlcolor=NavyBlue]{hyperref}
+
+% --- COLOR PALETTE (Clean, Academic & Authoritative matching slide_template.tex) ---
+\definecolor{primary}{RGB}{30, 58, 138}    % Deep Navy Blue
+\definecolor{secondary}{RGB}{37, 99, 235}  % Slate Blue
+\definecolor{darkgray}{RGB}{30, 41, 59}    % Charcoal Slate
+\definecolor{lightgray}{RGB}{245, 247, 250}% Background Gray
+\definecolor{bordergray}{RGB}{203, 213, 225}
+\definecolor{codebg}{RGB}{248, 250, 252}
+\definecolor{accentgreen}{RGB}{16, 185, 129}
+\definecolor{accentred}{RGB}{220, 38, 38}
+\definecolor{accentamber}{RGB}{217, 119, 6}
+
+% --- LISTINGS SETUP ---
+\lstset{
+  backgroundcolor=\color{codebg},
+  basicstyle=\fontsize{10.4pt}{12.6pt}\ttfamily,
+  breaklines=true,
+  commentstyle=\color{OliveGreen},
+  frame=none,
+  aboveskip=6pt,
+  belowskip=2pt,
+  keywordstyle=\color{secondary}\bfseries,
+  stringstyle=\color{BrickRed},
+  showstringspaces=false,
+  numbers=none,
+  xleftmargin=2pt,
+  xrightmargin=2pt
+}
+
+% --- INLINE CODE FORMATTING ---
+\ExplSyntaxOn
+\tl_new:N \l__code_tl
+\NewDocumentCommand{\code}{m}
+  {
+    \tl_set:Nx \l__code_tl { \tl_to_str:n {#1} }
+    \regex_replace_all:nnN { ([\_\/\.\-]) } { \1 \c{allowbreak} } \l__code_tl
+    \texttt { \tl_use:N \l__code_tl }
+  }
+\ExplSyntaxOff
+
+% --- HEADER & FOOTER (SLIDE RUNNING BANNER) ---
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0.5pt}
+\renewcommand{\footrule}{\hbox to\headwidth{\color{bordergray}\leaders\hrule height \footrulewidth\hfill}}
+
+\fancyfoot[L]{\scriptsize\textcolor{darkgray!75}{\textbf{ĐẠI HỌC BÁCH KHOA -- ĐHQG-HCM} $\mid$ Khoa KH\&KT Máy tính $\mid$ \textbf{CO5135 Big Data}}}
+\fancyfoot[C]{\scriptsize\textcolor{primary}{\bfseries Trang \thepage~/~3}}
+\fancyfoot[R]{\scriptsize\textcolor{darkgray!75}{Đề tài: \textbf{Citation Network Recommender System}}}
+
+\hyphenation{PageRank}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\linespread{1.06}
+
+\setlist[itemize]{nosep, leftmargin=11pt, itemsep=3pt, topsep=0pt}
+\setlist[enumerate]{nosep, leftmargin=13pt, itemsep=3pt, topsep=0pt}
+
+% --- SLIDE LAYOUT (frameless: colored headings + thin rules) ---
+\NewDocumentEnvironment{slideheader}{m}
+  {%
+    {\LARGE\bfseries\color{primary}#1}\par
+    \vspace{1mm}{\color{primary}\hrule height 1.2pt}
+  }
+  {}
+
+\NewDocumentEnvironment{contentbox}{O{}m}
+  {%
+    \par\vspace{6mm}{\large\bfseries\color{primary}#2}\par
+    \vspace{-1mm}\setlength{\parskip}{8pt}\setlength{\emergencystretch}{2em}
+  }
+  {\par}
+
+\NewDocumentEnvironment{accentbox}{O{}m}
+  {%
+    \par\vspace{6mm}{\large\bfseries\color{primary}#2}\par
+    \vspace{-1mm}\setlength{\parskip}{8pt}\setlength{\emergencystretch}{2em}
+  }
+  {\par}
+
+\begin{document}
+
+% ==============================================================================
+% HCMUT OFFICIAL COVER PAGE (Matching slide_template.tex Style)
+% ==============================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{center}
+  \vspace*{-8mm}
+  {\fontsize{11pt}{13pt}\bfseries ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH}\\[2pt]
+  {\fontsize{12pt}{14pt}\bfseries TRƯỜNG ĐẠI HỌC BÁCH KHOA}\\[2pt]
+  {\fontsize{10.5pt}{12.5pt}\bfseries KHOA KHOA HỌC VÀ KỸ THUẬT MÁY TÍNH}\\[20pt]
+
+  \includegraphics[width=3.6cm]{hcmut_logo.png}\\[20pt]
+
+  \begin{tcolorbox}[colback=white,colframe=primary,arc=2mm,boxrule=1.0pt,width=0.90\linewidth,boxsep=3pt,top=10pt,bottom=10pt,left=10pt,right=10pt]
+    \centering
+    {\large\bfseries CO5135: BIG DATA}\\[10pt]
+    {\normalsize\bfseries Project introduction}\\[12pt]
+    {\LARGE\bfseries\color{primary} CITATION NETWORK RECOMMENDER SYSTEM}
+  \end{tcolorbox}
+
+  \vspace{6pt}
+
+  \begin{tabular}{rl}
+    \textbf{Định hướng đề tài:} & \textbf{Recommender Systems (Topic 14)} \\[3pt]
+    \textbf{Giảng viên hướng dẫn:} & \textbf{PGS.TS. Thoại Nam} \\[3pt]
+    \textbf{Học viên thực hiện:} & \textbf{Nguyễn Trung Phong -- MSSV: 2570047} \\[3pt]
+  \end{tabular}
+
+  \vspace{5pt}
+
+  % \begin{tcolorbox}[colback=lightgray!40,colframe=secondary,width=0.90\linewidth,arc=1.5mm,boxrule=0.7pt,boxsep=2pt,left=6pt,right=6pt,top=3pt,bottom=3pt]
+  %   \centering\footnotesize
+  %   \textbf{Repository URL:} \url{https://github.com/PhongNguyenTrung/citation-network-recommender-system} \quad $\mid$ \quad \textbf{Dataset:} AMiner DBLP V12 (45,56 triệu cạnh)
+  % \end{tcolorbox}
+
+  \vfill
+  {\fontsize{9pt}{11pt}\bfseries THÀNH PHỐ HỒ CHÍ MINH, THÁNG 11/2026}
+  \vspace*{-6mm}
+\end{center}
+\end{titlepage}
+
+\newpage
+\setcounter{page}{1}
+\renewcommand{\arraystretch}{1.25}
+
+% ==============================================================================
+% SLIDE 1: GIỚI THIỆU ĐỀ TÀI
+% ==============================================================================
+\begin{slideheader}{1. Giới thiệu đề tài}
+\end{slideheader}
+
+\begin{minipage}[t]{0.485\linewidth}\vspace{0pt}
+  \begin{contentbox}{1.1. Bối cảnh và động lực}
+    Số lượng công bố khoa học tăng nhanh qua từng năm, trong khi tìm kiếm dựa trên từ khóa thường bỏ sót các công trình nền tảng và các công trình thuộc lĩnh vực lân cận. Mạng trích dẫn cung cấp một nguồn thông tin bổ sung: cấu trúc của mạng phản ánh mức độ ảnh hưởng của từng công trình, còn lịch sử trích dẫn phản ánh mối quan tâm nghiên cứu của từng tác giả. Đề tài khai thác đồng thời hai nguồn thông tin này để gợi ý tài liệu phù hợp trên quy mô dữ liệu lớn.
+  \end{contentbox}
+
+  \begin{contentbox}{1.2. Mục tiêu}
+    Đề tài xây dựng hệ thống gợi ý bài báo khoa học trên nền tảng Apache Spark, kết hợp phương pháp lọc cộng tác với các đặc trưng cấu trúc của mạng trích dẫn. Hệ thống cần xử lý được toàn bộ tập dữ liệu DBLP, khoảng 4,9 triệu bài báo, trong môi trường tính toán phân tán.
+  \end{contentbox}
+
+  \begin{contentbox}{1.3. Bài toán gợi ý}
+    Cho một tác giả $u$ cùng tập bài báo mà $u$ đã trích dẫn, xem như lịch sử nghiên cứu của tác giả, hệ thống trả về danh sách $K$ bài báo được xếp hạng theo mức độ phù hợp. Trên cùng mạng trích dẫn, bài toán có thể được mở rộng sang gợi ý nơi công bố, gợi ý hướng nghiên cứu và phát hiện trích dẫn bất thường.
+  \end{contentbox}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.495\linewidth}\vspace{0pt}
+  \begin{contentbox}{1.4. Phương pháp xếp hạng lai}
+    Điểm gợi ý của bài báo $i$ đối với tác giả $u$ được xác định bởi
+    \begin{equation*}
+      s(u, i) = \alpha \, s_{\text{ALS}}(u, i) + \beta \, s_{\text{PPR}}(u, i) + \gamma \, r(i),
+    \end{equation*}
+    trong đó:
+    \begin{itemize}
+      \item $s_{\text{ALS}}$: mức độ ưa thích ẩn, ước lượng từ lịch sử trích dẫn của tác giả bằng thuật toán ALS (\textit{Alternating Least Squares});
+      \item $s_{\text{PPR}}$: mức độ gần trên mạng trích dẫn so với tập bài báo tác giả đã đọc, tính bằng Personalized PageRank;
+      \item $r$: hệ số ưu tiên các công trình được công bố gần đây.
+    \end{itemize}
+    Các trọng số $\alpha$, $\beta$, $\gamma$ điều chỉnh mức đóng góp của từng thành phần.
+  \end{contentbox}
+
+  \begin{contentbox}{1.5. Công nghệ sử dụng}
+    \begin{itemize}
+      \item \textbf{Nền tảng xử lý:} Apache Spark 3.5 (PySpark).
+      \item \textbf{Thư viện:} Spark MLlib cho thuật toán ALS, GraphFrames cho các thuật toán đồ thị, Delta Lake để lưu trữ dữ liệu.
+      \item \textbf{Môi trường thực nghiệm:} chế độ cục bộ cho phát triển và kiểm thử; Databricks Serverless cho tập dữ liệu đầy đủ.
+    \end{itemize}
+  \end{contentbox}
+\end{minipage}
+
+\newpage
+% ==============================================================================
+% SLIDE 2: NGUỒN DỮ LIỆU
+% ==============================================================================
+\begin{slideheader}{2. Nguồn dữ liệu}
+\end{slideheader}
+
+\begin{minipage}[t]{0.485\linewidth}\vspace{0pt}
+  \begin{contentbox}{2.1. Nguồn và quy mô dữ liệu}
+    Dữ liệu được lấy từ AMiner DBLP Citation Network, phiên bản 12, phân phối qua Kaggle (\code{mathurinache/citation-network-dataset}). Toàn bộ dữ liệu nằm trong một tệp JSON duy nhất, dung lượng khoảng 12,5 GB, mỗi bản ghi mô tả một bài báo. Quan hệ trích dẫn được lưu trong trường \code{references} của từng bản ghi thay vì một tệp cạnh riêng.
+
+    Quy mô mạng trích dẫn sau tiền xử lý:
+    \begin{itemize}
+      \item \textbf{4.894.081} bài báo (đỉnh);
+      \item \textbf{45.564.149} quan hệ trích dẫn có hướng (cạnh);
+      \item mật độ $\rho \approx 1{,}9 \times 10^{-6}$: đồ thị có quy mô lớn và rất thưa.
+    \end{itemize}
+  \end{contentbox}
+
+  \begin{contentbox}{2.2. Cấu trúc một bản ghi gốc}
+    Mỗi bản ghi trong tệp gốc có cấu trúc như sau:
+\begin{lstlisting}
+{
+  "id": 1091,                  // number -> read as string
+  "title": "Preliminary Design of...",
+  "year": 2013,  "n_citation": 1,
+  "authors": [{"id": 2312688602, "name": "Makoto Satoh"}],
+  "venue": {"raw": "HCI International", "id": 1127419992},
+  "references": [2005687710, ...],  // -> citation edges
+  "fos": [{"name": "Computer science", "w": 0.452}]
+}
+\end{lstlisting}
+  \end{contentbox}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.495\linewidth}\vspace{0pt}
+  \begin{contentbox}{2.3. Các bảng dữ liệu sau tiền xử lý}
+    Quá trình tiền xử lý chuyển tệp gốc thành các bảng sau:
+    \begin{center}
+    \small
+    \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}p{4.0cm} >{\raggedright\arraybackslash}X@{}}
+      \toprule
+      \textbf{Bảng} & \textbf{Thuộc tính chính} & \textbf{Ý nghĩa} \\
+      \midrule
+      \code{aminer_raw} (dữ liệu thô) & Toàn bộ trường của bản ghi gốc & Bản sao dữ liệu gốc, chỉ phân tích cú pháp một lần \\
+      \code{papers} (đã làm sạch) & \code{id}, \code{title}, \code{venue}, \code{year}, \code{n_citation}, \code{authors}, \code{fos} & Tập đỉnh và thuộc tính của bài báo \\
+      \code{citations} (đã làm sạch) & \code{src}, \code{dst} & Tập cạnh có hướng: bài \code{src} trích dẫn bài \code{dst} \\
+      \code{interactions} (sinh khi huấn luyện ALS) & \code{user_idx}, \code{item_idx}, \code{rating} & Ma trận phản hồi ngầm tác giả--bài báo; \code{rating} là số lần tác giả trích dẫn bài báo \\
+      \bottomrule
+    \end{tabularx}
+    \end{center}
+  \end{contentbox}
+\end{minipage}
+
+\newpage
+% ==============================================================================
+% SLIDE 3: CÁC KHÓ KHĂN GẶP PHẢI
+% ==============================================================================
+\begin{slideheader}{3. Các khó khăn gặp phải}
+\end{slideheader}
+
+  \begin{contentbox}{3.1. Khó khăn về dữ liệu}
+    \textbf{Kích thước tệp gốc.} Tệp JSON 12,5 GB không thể đọc song song ở định dạng gốc.\\
+    \textit{Hướng xử lý:} đọc tệp theo từng dòng để phân chia cho nhiều tác vụ.
+
+    \textbf{Chất lượng dữ liệu.} Lược đồ không nhất quán, đồng thời tồn tại năm xuất bản giả và cạnh trỏ ra ngoài tập dữ liệu.\\
+    \textit{Hướng xử lý:} khai báo lược đồ tường minh và làm sạch dữ liệu trước khi dựng đồ thị.
+
+    \textbf{Thiếu phản hồi tường minh.} Dữ liệu không có điểm đánh giá, và ma trận tác giả--bài báo rất thưa.\\
+    \textit{Hướng xử lý:} sử dụng trích dẫn làm phản hồi ngầm, bổ sung bằng cấu trúc đồ thị.
+  \end{contentbox}
+  \begin{contentbox}{3.2. Khó khăn về tính toán phân tán}
+    \textbf{Hạn chế của môi trường Serverless.} Databricks Serverless không hỗ trợ lưu đệm và điểm kiểm tra.\\
+    \textit{Hướng xử lý:} ghi kết quả trung gian ra Parquet rồi đọc lại.
+
+    \textbf{Thuật toán lặp.} Kế hoạch thực thi phình to qua các vòng lặp PageRank và Label Propagation.\\
+    \textit{Hướng xử lý:} định kỳ cắt chuỗi phụ thuộc (\textit{lineage}) của kế hoạch thực thi.
+  \end{contentbox}
+
+  \begin{contentbox}{3.3. Khó khăn trong diễn giải kết quả}
+    \textbf{Điểm số thô dễ gây sai lệch.} Bài báo cũ và các cụm lớn luôn chiếm ưu thế.\\
+    \textit{Hướng xử lý:} đối sánh với mô hình ngẫu nhiên và với các bài báo cùng năm công bố.
+  \end{contentbox}
+
+
+\end{document}
