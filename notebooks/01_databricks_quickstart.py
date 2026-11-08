@@ -7,7 +7,7 @@
 # MAGIC Notebook này thực thi end-to-end pipeline kiểm thử trên nền tảng **Databricks Serverless Compute**:
 # MAGIC 1. Khởi tạo & nạp dữ liệu mẫu AMiner DBLP
 # MAGIC 2. Trích xuất thuộc tính bài báo (`papers_df`) & mạng lưới trích dẫn (`citations_df`)
-# MAGIC 3. Chạy phân tích đồ thị: Phân phối trích dẫn & kiểm tra chu trình gian lận trích dẫn (Feature 4)
+# MAGIC 3. Chạy phân tích đồ thị: Phân phối trích dẫn & phân loại chu trình trích dẫn 2 chiều (Feature 4)
 # MAGIC 4. Gợi ý tạp chí/hội nghị nộp bài (Feature 5)
 
 # COMMAND ----------
@@ -29,6 +29,15 @@ for root in possible_roots:
 else:
     repo_root = os.path.abspath("..")
 
+if "spark" not in globals():
+    from citation_network.config.spark import SparkSessionManager
+
+    spark = SparkSessionManager().build()
+
+if "display" not in globals():
+    def display(df):
+        return df.show(20, truncate=False) if hasattr(df, "show") else print(df)
+
 print(f"Spark Version: {spark.version}")
 print(f"Python sys.path includes: {repo_root}")
 
@@ -38,7 +47,6 @@ print(f"Python sys.path includes: {repo_root}")
 
 # COMMAND ----------
 from citation_network.data.ingestion import DataIngestionPipeline
-from citation_network.data.schemas import get_paper_schema
 
 # Đường dẫn tới dataset mẫu
 sample_data_path = os.path.join(repo_root, "data", "sample", "sample_papers.json")
@@ -86,25 +94,24 @@ display(in_degree)
 
 # COMMAND ----------
 # MAGIC %md
-# MAGIC ### 6. Thử nghiệm Feature 4: Phát hiện chu trình trích dẫn gian lận (Citation Ring)
-# MAGIC Tìm các cặp bài báo trích dẫn qua lại lẫn nhau: $A \to B$ và $B \to A$
+# MAGIC ### 6. Thử nghiệm Feature 4: Phân loại chu trình trích dẫn 2 chiều
+# MAGIC Tìm các cặp bài báo trích dẫn qua lại lẫn nhau ($A \to B$ và $B \to A$). Trên dữ liệu thật phần lớn
+# MAGIC các cặp này là hợp lệ, nên mỗi cặp được phân loại:
+# MAGIC - `LIKELY DATA ERROR`: hai bài lệch nhau hơn 1 năm (bài cũ không thể trích bài mới hơn vài năm).
+# MAGIC - `SELF-CITATION`: có chung tác giả (Part I/II, bản hội nghị và bản tạp chí).
+# MAGIC - `REVIEW`: cùng thời điểm, khác tác giả, cần xem xét.
 
 # COMMAND ----------
-mutual_citations = (
-    citations_df.alias("c1")
-    .join(
-        citations_df.alias("c2"),
-        (F.col("c1.src") == F.col("c2.dst")) & (F.col("c1.dst") == F.col("c2.src")),
-    )
-    .filter(F.col("c1.src") < F.col("c1.dst"))
-    .select(
-        F.col("c1.src").alias("paper_A"),
-        F.col("c1.dst").alias("paper_B"),
+from citation_network.graph.motif import MotifAnalyzer
+
+reciprocal_df = MotifAnalyzer(edges_df=citations_df).find_reciprocal_cycles(papers_df=papers_df)
+
+print(f"🔁 Phát hiện {reciprocal_df.count()} chu trình trích dẫn 2 chiều:")
+display(
+    reciprocal_df.select(
+        "paper_a", "paper_b", "year_a", "year_b", "shared_author", "audit_severity"
     )
 )
-
-print(f"⚠️ Phát hiện {mutual_citations.count()} chu trình trích dẫn chéo khả nghi:")
-display(mutual_citations)
 
 # COMMAND ----------
 # MAGIC %md
@@ -113,13 +120,14 @@ display(mutual_citations)
 
 # COMMAND ----------
 from citation_network.features.venue_recommender import VenueRecommender
+from citation_network.graph.pagerank import PageRankAnalyzer
 
-# Giả lập bảng PageRank cơ bản để tính uy tín
-mock_pagerank = papers_df.select(
-    F.col("id"), (F.col("n_citation") / 10000.0).alias("global_pagerank")
+# PageRank toàn cục làm thước đo uy tín venue
+global_pr_df = PageRankAnalyzer(vertices_df=papers_df, edges_df=citations_df).run_global_pagerank(
+    max_iter=10
 )
 
-venue_rec = VenueRecommender(papers_df, mock_pagerank)
+venue_rec = VenueRecommender(papers_df, global_pr_df)
 recommended_venues = venue_rec.recommend_by_references(
     reference_paper_ids=["p_001", "p_004"], top_k=5
 )

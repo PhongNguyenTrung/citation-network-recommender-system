@@ -5,7 +5,7 @@ from typing import Any
 import pyspark.sql.functions as F
 from pyspark.sql import DataFrame
 
-from citation_network.graph.motif import MotifAnalyzer
+from citation_network.graph.motif import VERDICT_INFLATION, MotifAnalyzer
 
 
 class PredatoryRingDetector:
@@ -26,16 +26,25 @@ class PredatoryRingDetector:
         )
 
     def detect_pagerank_anomalies(self, anomaly_ratio_threshold: float = 3.0) -> DataFrame:
-        """Flag papers whose PageRank score is vastly disproportionate to organic citation count."""
+        """Flag papers whose citations bring far less PageRank than their count predicts.
+
+        Citations coming mostly from low-impact papers are the footprint of citation rings;
+        the opposite case (high PageRank from few citations) is a hidden gem, not fraud.
+        """
+        edges_df = self.graph.edges if hasattr(self.graph, "edges") else None
         scored = MotifAnalyzer.detect_pagerank_anomalies(
-            self.papers_df, self.pagerank_df, anomaly_threshold=anomaly_ratio_threshold
-        ).filter(F.col("anomaly_ratio") >= anomaly_ratio_threshold)
+            self.papers_df,
+            self.pagerank_df,
+            anomaly_threshold=anomaly_ratio_threshold,
+            edges_df=edges_df,
+        ).filter(F.col("verdict") == VERDICT_INFLATION)
 
         return scored.select(
             "id",
             "title",
             "venue",
-            "n_citation",
+            "year",
+            "citations",
             "global_pagerank",
             "anomaly_ratio",
-        ).orderBy(F.col("anomaly_ratio").desc())
+        ).orderBy(F.col("anomaly_ratio").asc())

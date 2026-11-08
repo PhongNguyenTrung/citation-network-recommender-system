@@ -12,6 +12,10 @@
 # MAGIC
 # MAGIC **Chuẩn bị**: upload file thô vào một Unity Catalog Volume, ví dụ `/Volumes/workspace/default/raw/dblp.v12.json`
 # MAGIC (`CREATE VOLUME IF NOT EXISTS workspace.default.raw`), rồi sửa `RAW_PATH` bên dưới.
+# MAGIC
+# MAGIC Đây là bước đầu của pipeline: với `RESET_DERIVED = True` notebook xoá mọi bảng dẫn xuất và checkpoint
+# MAGIC cũ trước khi nạp lại, để các notebook sau không đọc nhầm kết quả của lần chạy trước. File thô được giữ
+# MAGIC nguyên. Thứ tự chạy đầy đủ: xem `docs/runbook_real_data.md`.
 
 # COMMAND ----------
 # MAGIC %md
@@ -51,6 +55,19 @@ RAW_PATH = (
     else os.path.join(repo_root, "data", "sample", "tier1_papers.json")
 )
 
+# Xoá bảng dẫn xuất và checkpoint của lần chạy trước (file thô được giữ nguyên)
+RESET_DERIVED = True
+# Bảng do notebook 00 (bronze/silver) và 03 (kết quả phân tích đồ thị) ghi ra
+DERIVED_TABLES = [
+    "aminer_raw",
+    "papers",
+    "citations",
+    "global_pagerank",
+    "communities",
+    "pagerank_anomalies",
+]
+CHECKPOINT_ROOT = f"/Volumes/{TARGET_SCHEMA.replace('.', '/')}/checkpoints"
+
 if ON_DATABRICKS:
     # Tạo sẵn Volume chứa file thô (không làm gì nếu đã tồn tại)
     spark.sql(f"CREATE VOLUME IF NOT EXISTS {TARGET_SCHEMA}.raw")
@@ -65,6 +82,24 @@ if not os.path.exists(RAW_PATH):
         "→ Upload dblp.v12.json vào Volume: Catalog → workspace → default → raw → "
         "'Upload to this volume', hoặc sửa RAW_PATH trỏ tới vị trí file hiện có."
     )
+
+# COMMAND ----------
+# MAGIC %md
+# MAGIC ### 1b. Reset dữ liệu dẫn xuất
+
+# COMMAND ----------
+import shutil
+
+if ON_DATABRICKS and RESET_DERIVED:
+    for table in DERIVED_TABLES:
+        spark.sql(f"DROP TABLE IF EXISTS {TARGET_SCHEMA}.{table}")
+        print(f"🗑️ DROP TABLE {TARGET_SCHEMA}.{table}")
+    if os.path.exists(CHECKPOINT_ROOT):
+        for entry in os.listdir(CHECKPOINT_ROOT):
+            shutil.rmtree(os.path.join(CHECKPOINT_ROOT, entry), ignore_errors=True)
+        print(f"🗑️ Đã xoá checkpoint cũ trong {CHECKPOINT_ROOT}")
+else:
+    print("ℹ️ Bỏ qua reset (chạy local hoặc RESET_DERIVED = False)")
 
 # COMMAND ----------
 # MAGIC %md
@@ -117,12 +152,29 @@ print(f"🔗 Tỷ lệ cạnh giữ lại sau khi làm sạch: {n_edges / max(n_
 stats = papers_df.agg(
     F.min("year").alias("min_year"),
     F.max("year").alias("max_year"),
+    F.sum(F.col("year").isNull().cast("int")).alias("missing_year"),
     F.avg((F.col("n_citation") == 0).cast("double")).alias("zero_citation_share"),
     F.avg((F.col("venue") == "Unknown").cast("double")).alias("unknown_venue_share"),
 ).collect()[0]
-print(f"📅 Năm xuất bản: {stats['min_year']} – {stats['max_year']}")
+print(
+    f"📅 Năm xuất bản: {stats['min_year']} – {stats['max_year']} | "
+    f"thiếu năm: {stats['missing_year'] or 0:,} bài (gồm năm giả 1800, 1899 đã chuyển thành null)"
+)
 print(f"0️⃣ Tỷ lệ bài có n_citation = 0: {stats['zero_citation_share']:.2%}")
 print(f"❓ Tỷ lệ bài không rõ venue: {stats['unknown_venue_share']:.2%}")
 
 print("--- Top 10 venue theo số bài báo (venue phải là tên, không phải chuỗi JSON) ---")
 display(papers_df.groupBy("venue").count().sort(F.col("count").desc()).limit(10))
+
+# COMMAND ----------
+# MAGIC %md
+# MAGIC #### Năm bất thường (trước 1900)
+# MAGIC Năm giả 1800 và 1899 đã được chuyển thành null. Các bài còn lại trước 1900 cần đọc qua: nếu tiêu đề cho thấy
+# MAGIC năm không khớp (bài về máy tính, sách hiện đại) thì đó cũng là năm giả, cần bổ sung vào
+# MAGIC `_PLACEHOLDER_YEARS` trong `src/citation_network/data/ingestion.py`.
+
+# COMMAND ----------
+early_papers = papers_df.filter(F.col("year") < 1900).orderBy("year")
+print(f"🔎 {early_papers.count():,} bài có năm trước 1900:")
+for r in early_papers.select("year", "n_citation", "venue", "title").collect():
+    print(f"   {r.year} | {r.n_citation:>5} trích dẫn | {r.venue} | {(r.title or '')[:70]}")

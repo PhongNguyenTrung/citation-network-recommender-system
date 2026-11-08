@@ -16,6 +16,11 @@ from .schemas import get_paper_schema
 # Array brackets / separating commas around a one-record-per-line JSON array element
 _ARRAY_DELIMITERS = r"^[\[,\s]+|[\],\s]+$"
 
+# Placeholder years in the source data, stamped by DBLP v12 on records whose real year is
+# unknown: 1899 on ~1,260 records (AFIPS proceedings from the 1960s-70s, books from the 1990s)
+# and 1800 on 3 modern papers (e.g. GDCC, a 1990s parallel logic programming language).
+_PLACEHOLDER_YEARS = [1800, 1899]
+
 
 class DataIngestionPipeline:
     """Reads raw JSON records and transforms them into normalized papers and citation edges DataFrames."""
@@ -83,9 +88,11 @@ class DataIngestionPipeline:
             F.col("id").alias("id"),
             F.coalesce(F.col("title"), F.lit("Untitled")).alias("title"),
             F.when(venue != "", venue).otherwise(F.lit("Unknown")).alias("venue"),
-            # Missing/invalid years stay null: a 0 sentinel breaks recency scores, temporal
-            # splits and citation-lag statistics, while null is skipped by aggregations
-            F.when(F.col("year") > 0, F.col("year")).alias("year"),
+            # Missing/invalid/placeholder years stay null: a sentinel breaks recency scores,
+            # temporal splits and citation-lag statistics, while null is skipped by aggregations
+            F.when(
+                (F.col("year") > 0) & ~F.col("year").isin(_PLACEHOLDER_YEARS), F.col("year")
+            ).alias("year"),
             F.coalesce(F.col("n_citation"), F.lit(0)).alias("n_citation"),
             F.col("authors"),
             F.col("keywords"),
