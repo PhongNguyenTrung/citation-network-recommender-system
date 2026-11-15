@@ -69,7 +69,7 @@ ON_DATABRICKS = "DATABRICKS_RUNTIME_VERSION" in os.environ or "connect" in type(
 TARGET_SCHEMA = "workspace.default"
 PAPERS_TABLE = f"{TARGET_SCHEMA}.papers"
 CITATIONS_TABLE = f"{TARGET_SCHEMA}.citations"
-PAGERANK_TABLE = f"{TARGET_SCHEMA}.global_pagerank"
+TRAIN_PAGERANK_TABLE = f"{TARGET_SCHEMA}.train_pagerank"
 INTERACTIONS_TABLE = f"{TARGET_SCHEMA}.als_train_interactions"
 USER_FACTORS_TABLE = f"{TARGET_SCHEMA}.als_user_factors"
 ITEM_FACTORS_TABLE = f"{TARGET_SCHEMA}.als_item_factors"
@@ -103,14 +103,6 @@ if ON_DATABRICKS:
     papers_df = spark.table(PAPERS_TABLE)
     citations_df = spark.table(CITATIONS_TABLE)
 
-    if spark.catalog.tableExists(PAGERANK_TABLE):
-        print(f"📂 Đọc bảng PageRank đã tính sẵn: {PAGERANK_TABLE}")
-        global_pr_df = spark.table(PAGERANK_TABLE).select("id", "global_pagerank")
-    else:
-        print("ℹ️ Chưa có bảng global_pagerank, tính nhanh PageRank (5 vòng lặp)...")
-        pr_analyzer = PageRankAnalyzer(vertices_df=papers_df, edges_df=citations_df)
-        global_pr_df = pr_analyzer.run_global_pagerank(max_iter=5).select("id", "global_pagerank")
-
     # Cấu hình cho dữ liệu thật DBLP V12 (4.9M bài, 45.5M cạnh)
     SPLIT_YEAR = 2018
     MIN_USER_INTERACTIONS = 35
@@ -133,9 +125,6 @@ else:
     print(f"📂 Chạy local với dataset mẫu: {dataset_path}")
     ingestion = DataIngestionPipeline(spark)
     papers_df, citations_df = ingestion.process(dataset_path, clean_edges=True)
-
-    pr_analyzer = PageRankAnalyzer(vertices_df=papers_df, edges_df=citations_df)
-    global_pr_df = pr_analyzer.run_global_pagerank(max_iter=5).select("id", "global_pagerank")
 
     SPLIT_YEAR = 2021
     MIN_USER_INTERACTIONS = 2
@@ -179,6 +168,32 @@ print(
 )
 print(f"   • Cạnh huấn luyện (< {SPLIT_YEAR}): {n_train_edges:,}")
 print(f"   • Cạnh kiểm thử   (≥ {SPLIT_YEAR} → < {SPLIT_YEAR}): {n_test_edges:,}")
+
+# Tính PageRank chỉ trên đồ thị huấn luyện (< SPLIT_YEAR) để tránh rò rỉ dữ liệu tương lai
+t_pr = time.time()
+if ON_DATABRICKS:
+    if REUSE_TRAINED_ALS and spark.catalog.tableExists(TRAIN_PAGERANK_TABLE):
+        print(f"♻️ Tái sử dụng bảng PageRank tập huấn luyện (< {SPLIT_YEAR}): {TRAIN_PAGERANK_TABLE}")
+        global_pr_df = spark.table(TRAIN_PAGERANK_TABLE).select("id", "global_pagerank")
+    else:
+        spark.sql(f"CREATE VOLUME IF NOT EXISTS {TARGET_SCHEMA}.checkpoints")
+        ckpt_dir = f"/Volumes/{TARGET_SCHEMA.replace('.', '/')}/checkpoints/train_graph"
+        print(f"🧮 Tính PageRank (15 vòng lặp) trên đồ thị huấn luyện (< {SPLIT_YEAR})...")
+        pr_analyzer = PageRankAnalyzer(
+            vertices_df=train_papers_df,
+            edges_df=train_citations_df,
+            reset_prob=0.15,
+            checkpoint_dir=ckpt_dir,
+        )
+        global_pr_df = pr_analyzer.run_global_pagerank(max_iter=15).select("id", "global_pagerank")
+        global_pr_df.write.mode("overwrite").saveAsTable(TRAIN_PAGERANK_TABLE)
+        global_pr_df = spark.table(TRAIN_PAGERANK_TABLE).select("id", "global_pagerank")
+        print(
+            f"✅ Đã lưu PageRank tập huấn luyện ({global_pr_df.count():,} đỉnh) vào {TRAIN_PAGERANK_TABLE} trong {time.time() - t_pr:.1f}s"
+        )
+else:
+    pr_analyzer = PageRankAnalyzer(vertices_df=train_papers_df, edges_df=train_citations_df)
+    global_pr_df = pr_analyzer.run_global_pagerank(max_iter=5).select("id", "global_pagerank")
 
 # COMMAND ----------
 # MAGIC %md
@@ -395,10 +410,10 @@ for r in eval_seeds_df.select("user_id", "seed_id").collect():
     n_seed_rows += 1
 print(f"📚 Tổng số bài báo hạt giống (lịch sử đọc S_u) của U_eval: {n_seed_rows:,}")
 
-# 2. Tín hiệu đồ thị 1-hop: trích dẫn hai chiều từ tập hạt giống S_u
+# 2. Tín hiệu đồ thị 1-hop: trích dẫn hai chiều từ tập hạt giống S_u trên đồ thị huấn luyện
 seed_out_df = (
     eval_seeds_df.join(
-        citations_df.select(F.col("src").alias("seed_id"), F.col("dst").alias("item_id")),
+        train_citations_df.select(F.col("src").alias("seed_id"), F.col("dst").alias("item_id")),
         "seed_id",
     )
     .groupBy("user_id", "item_id")
@@ -406,7 +421,7 @@ seed_out_df = (
 )
 seed_in_df = (
     eval_seeds_df.join(
-        citations_df.select(F.col("dst").alias("seed_id"), F.col("src").alias("item_id")),
+        train_citations_df.select(F.col("dst").alias("seed_id"), F.col("src").alias("item_id")),
         "seed_id",
     )
     .groupBy("user_id", "item_id")
@@ -507,17 +522,17 @@ user_walk_1hop: dict[tuple[str, str], float] = {
     .collect()
 }
 
-# 2-hop: seed -> ref <- item. Ghép (user, item) với tham khảo của item trước, rồi khớp (user, ref)
+# 2-hop: seed -> ref <- item trên đồ thị huấn luyện. Ghép (user, item) với tham khảo của item trước, rồi khớp (user, ref)
 seed_refs_df = (
     eval_seeds_df.join(
-        citations_df.select(F.col("src").alias("seed_id"), F.col("dst").alias("ref_id")),
+        train_citations_df.select(F.col("src").alias("seed_id"), F.col("dst").alias("ref_id")),
         "seed_id",
     )
     .groupBy("user_id", "ref_id")
     .agg(F.sum("rating").alias("ref_w"))
 )
 pool_refs_df = pool_pairs_df.join(
-    citations_df.select(F.col("src").alias("item_id"), F.col("dst").alias("ref_id")),
+    train_citations_df.select(F.col("src").alias("item_id"), F.col("dst").alias("ref_id")),
     "item_id",
 )
 user_walk_2hop: dict[tuple[str, str], float] = {

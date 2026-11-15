@@ -12,10 +12,10 @@
     "communities_total": 876981,
     "communities_large": 547,
     "reciprocal_total": 87396,
-    "reciprocal_self": 49973,
-    "reciprocal_review": 24167,
+    "reciprocal_self": 51959,
+    "reciprocal_review": 22181,
     "reciprocal_error": 13256,
-    "suspicious_author_pairs": 10297
+    "suspicious_author_pairs": 8193
   },
   "ablation_study": [
     {
@@ -39,7 +39,7 @@
       "Weights (α, β, γ)": "(0.00, 1.00, 0.00)",
       "Precision@10": 0.0273,
       "Recall@10": 0.0227,
-      "NDCG@10": 0.0313,
+      "NDCG@10": 0.0314,
       "HitRate@10": 0.22
     },
     {
@@ -112,9 +112,9 @@
         "venue": "International Journal of Computer Vision",
         "year": 2015,
         "als_score": 1.0,
-        "ppr_score": 0.9191,
+        "ppr_score": 0.9182,
         "recency_score": 0.6,
-        "hybrid_score": 0.9398,
+        "hybrid_score": 0.9396,
         "is_hit": true
       },
       {
@@ -124,9 +124,9 @@
         "venue": "Computer Vision and Pattern Recognition",
         "year": 2014,
         "als_score": 0.9839,
-        "ppr_score": 0.9987,
+        "ppr_score": 0.9975,
         "recency_score": 0.4,
-        "hybrid_score": 0.9292,
+        "hybrid_score": 0.9289,
         "is_hit": false
       },
       {
@@ -136,9 +136,9 @@
         "venue": "Computer Vision and Pattern Recognition",
         "year": 2015,
         "als_score": 0.9875,
-        "ppr_score": 0.7598,
+        "ppr_score": 0.7588,
         "recency_score": 0.6,
-        "hybrid_score": 0.8918,
+        "hybrid_score": 0.8916,
         "is_hit": true
       },
       {
@@ -148,9 +148,9 @@
         "venue": "ACM Multimedia",
         "year": 2014,
         "als_score": 0.9909,
-        "ppr_score": 0.8044,
+        "ppr_score": 0.8037,
         "recency_score": 0.4,
-        "hybrid_score": 0.8852,
+        "hybrid_score": 0.885,
         "is_hit": true
       },
       {
@@ -160,9 +160,9 @@
         "venue": "CVPR",
         "year": 2016,
         "als_score": 0.95,
-        "ppr_score": 0.7287,
+        "ppr_score": 0.7275,
         "recency_score": 0.8,
-        "hybrid_score": 0.8797,
+        "hybrid_score": 0.8794,
         "is_hit": false
       },
       {
@@ -172,9 +172,9 @@
         "venue": "Computer Vision and Pattern Recognition",
         "year": 2015,
         "als_score": 0.9909,
-        "ppr_score": 0.6883,
+        "ppr_score": 0.6875,
         "recency_score": 0.6,
-        "hybrid_score": 0.8762,
+        "hybrid_score": 0.876,
         "is_hit": false
       },
       {
@@ -184,9 +184,9 @@
         "venue": "International Conference on Computer Vision",
         "year": 2015,
         "als_score": 0.9173,
-        "ppr_score": 0.7633,
+        "ppr_score": 0.7628,
         "recency_score": 0.6,
-        "hybrid_score": 0.8471,
+        "hybrid_score": 0.8469,
         "is_hit": false
       },
       {
@@ -196,9 +196,9 @@
         "venue": "IEEE Transactions on Pattern Analysis and Machine Intelligence",
         "year": 2010,
         "als_score": 0.9615,
-        "ppr_score": 0.8791,
+        "ppr_score": 0.8786,
         "recency_score": 0.0,
-        "hybrid_score": 0.8447,
+        "hybrid_score": 0.8446,
         "is_hit": false
       },
       {
@@ -208,9 +208,9 @@
         "venue": "Neural Information Processing Systems",
         "year": 2012,
         "als_score": 0.9985,
-        "ppr_score": 0.78,
+        "ppr_score": 0.7786,
         "recency_score": 0.0,
-        "hybrid_score": 0.844,
+        "hybrid_score": 0.8437,
         "is_hit": true
       },
       {
@@ -220,9 +220,9 @@
         "venue": "Computer Vision and Pattern Recognition",
         "year": 2009,
         "als_score": 0.9715,
-        "ppr_score": 0.8361,
+        "ppr_score": 0.8346,
         "recency_score": 0.0,
-        "hybrid_score": 0.8405,
+        "hybrid_score": 0.8401,
         "is_hit": false
       }
     ]
@@ -301,7 +301,7 @@
         "Information algebra"
       ],
       "references": [],
-      "global_pagerank": 0.0006697299207258599
+      "global_pagerank": 0.0006697299207258598
     },
     {
       "id": "2036265926",
@@ -381,7 +381,7 @@
         "1655990431",
         "1975442866"
       ],
-      "global_pagerank": 0.0002882214425189072
+      "global_pagerank": 0.0002882214425189073
     },
     {
       "id": "1996360405",
@@ -414,7 +414,7 @@
       "references": [
         "2156186849"
       ],
-      "global_pagerank": 0.0002577971052231403
+      "global_pagerank": 0.00025779710522314035
     },
     {
       "id": "1975442866",
@@ -462,7 +462,7 @@
         "Scale space"
       ],
       "references": [],
-      "global_pagerank": 9.182936433473678e-05
+      "global_pagerank": 9.182936433473677e-05
     },
     {
       "id": "2153635508",
@@ -489,7 +489,7 @@
         "Radial basis function kernel"
       ],
       "references": [],
-      "global_pagerank": 9.093788529813721e-05
+      "global_pagerank": 9.093788529813722e-05
     },
     {
       "id": "2147800946",
@@ -532,7 +532,7 @@
         "Normalization (statistics)"
       ],
       "references": [],
-      "global_pagerank": 5.582080138195229e-05
+      "global_pagerank": 5.5820801381952305e-05
     },
     {
       "id": "2173213060",
@@ -559,7 +559,7 @@
         "Programming paradigm"
       ],
       "references": [],
-      "global_pagerank": 4.75773912553504e-05
+      "global_pagerank": 4.757739125535039e-05
     },
     {
       "id": "2161969291",
@@ -767,7 +767,7 @@
         "Time complexity"
       ],
       "references": [],
-      "global_pagerank": 3.454509730143431e-05
+      "global_pagerank": 3.4545097301434314e-05
     },
     {
       "id": "2136922672",
@@ -800,7 +800,7 @@
       "references": [
         "2156163116"
       ],
-      "global_pagerank": 3.242903161348362e-05
+      "global_pagerank": 3.242903161348363e-05
     },
     {
       "id": "2108598243",
@@ -846,7 +846,7 @@
         "2110764733",
         "2151103935"
       ],
-      "global_pagerank": 3.1925004745933305e-05
+      "global_pagerank": 3.192500474593331e-05
     },
     {
       "id": "2099641086",
@@ -1106,7 +1106,7 @@
         "Ethernet"
       ],
       "references": [],
-      "global_pagerank": 2.4449435509374016e-05
+      "global_pagerank": 2.4449435509374012e-05
     },
     {
       "id": "2162915993",
@@ -1305,7 +1305,7 @@
       "references": [
         "2153635508"
       ],
-      "global_pagerank": 1.968847996641874e-05
+      "global_pagerank": 1.9688479966418743e-05
     },
     {
       "id": "2129638195",
@@ -1338,7 +1338,7 @@
         "1986931325",
         "2129131372"
       ],
-      "global_pagerank": 1.9550040636593053e-05
+      "global_pagerank": 1.955004063659306e-05
     },
     {
       "id": "2144369278",
@@ -1425,7 +1425,7 @@
         "Alternating-time Temporal Logic"
       ],
       "references": [],
-      "global_pagerank": 1.8704406036135787e-05
+      "global_pagerank": 1.870440603613579e-05
     },
     {
       "id": "2168356304",
@@ -1717,7 +1717,7 @@
         "2162915993",
         "2102605133"
       ],
-      "global_pagerank": 1.6422011940902063e-05
+      "global_pagerank": 1.6422011940902067e-05
     },
     {
       "id": "2122496159",
@@ -1798,7 +1798,7 @@
         "2179352600",
         "1665214252"
       ],
-      "global_pagerank": 1.6167615928915838e-05
+      "global_pagerank": 1.616761592891584e-05
     },
     {
       "id": "2155893237",
@@ -1920,7 +1920,7 @@
         "2161969291",
         "2162915993"
       ],
-      "global_pagerank": 1.5411904666539145e-05
+      "global_pagerank": 1.541190466653914e-05
     },
     {
       "id": "2097117768",
@@ -2519,16 +2519,6 @@
       "Verdict": "🚨 Citation Inflation Suspect"
     },
     {
-      "Paper ID": "2107977154",
-      "Title": "Interpretations of Sets of Conditions",
-      "Venue": "Journal of Symbolic Logic",
-      "Year": 1954,
-      "Citations": 1,
-      "Observed PageRank": 0.00011210654678437621,
-      "Anomaly Ratio": "3043.08x",
-      "Verdict": "💎 Hidden Gem (cited by influential papers)"
-    },
-    {
       "Paper ID": "2078034419",
       "Title": "Chipnet: an optical network of terminals and workstations",
       "Venue": "Computer Networks and Isdn Systems",
@@ -2539,36 +2529,6 @@
       "Verdict": "💎 Hidden Gem (cited by influential papers)"
     },
     {
-      "Paper ID": "2011923756",
-      "Title": "Prolongations and stability analysis via lyapunov functions of dynamical polysystems",
-      "Venue": "Theory of Computing Systems / Mathematical Systems Theory",
-      "Year": 1987,
-      "Citations": 2,
-      "Observed PageRank": 2.656130194966771e-05,
-      "Anomaly Ratio": "971.67x",
-      "Verdict": "💎 Hidden Gem (cited by influential papers)"
-    },
-    {
-      "Paper ID": "1992552684",
-      "Title": "Real time computer communications and the public interest",
-      "Venue": "National Computer Conference",
-      "Year": 1968,
-      "Citations": 1,
-      "Observed PageRank": 4.468102963775788e-05,
-      "Anomaly Ratio": "945.54x",
-      "Verdict": "💎 Hidden Gem (cited by influential papers)"
-    },
-    {
-      "Paper ID": "172590924",
-      "Title": "Rechenzeitenvergleich bei Digitalrechnern",
-      "Venue": "Computing",
-      "Year": 1970,
-      "Citations": 1,
-      "Observed PageRank": 3.6970740908623916e-05,
-      "Anomaly Ratio": "904.81x",
-      "Verdict": "💎 Hidden Gem (cited by influential papers)"
-    },
-    {
       "Paper ID": "2126785155",
       "Title": "State learning and mixing in entropy of hidden Markov processes and the Gilbert-Elliott channel",
       "Venue": "IEEE Transactions on Information Theory",
@@ -2576,6 +2536,46 @@
       "Citations": 11,
       "Observed PageRank": 4.318972990224759e-05,
       "Anomaly Ratio": "750.00x",
+      "Verdict": "💎 Hidden Gem (cited by influential papers)"
+    },
+    {
+      "Paper ID": "2097038024",
+      "Title": "A Proof Procedure for Quantification Theory",
+      "Venue": "Journal of Symbolic Logic",
+      "Year": 1955,
+      "Citations": 16,
+      "Observed PageRank": 0.0001287020878888472,
+      "Anomaly Ratio": "581.06x",
+      "Verdict": "💎 Hidden Gem (cited by influential papers)"
+    },
+    {
+      "Paper ID": "2083932027",
+      "Title": "Introducing MaRS, a routing testbed",
+      "Venue": "ACM Special Interest Group on Data Communication",
+      "Year": 1992,
+      "Citations": 3,
+      "Observed PageRank": 1.2383114127383482e-05,
+      "Anomaly Ratio": "473.49x",
+      "Verdict": "💎 Hidden Gem (cited by influential papers)"
+    },
+    {
+      "Paper ID": "2052345937",
+      "Title": "HomeRF™ and SWAP: wireless networking for the connected home",
+      "Venue": "Mobile Computing and Communications Review",
+      "Year": 1998,
+      "Citations": 16,
+      "Observed PageRank": 3.601401347330942e-05,
+      "Anomaly Ratio": "416.61x",
+      "Verdict": "💎 Hidden Gem (cited by influential papers)"
+    },
+    {
+      "Paper ID": "2116324626",
+      "Title": "Statistical theory of signal detection",
+      "Venue": "Transactions of the IRE Professional Group on Information Theory",
+      "Year": 1954,
+      "Citations": 8,
+      "Observed PageRank": 6.781309308575309e-05,
+      "Anomaly Ratio": "408.98x",
       "Verdict": "💎 Hidden Gem (cited by influential papers)"
     }
   ]

@@ -48,7 +48,7 @@ File này giúp nắm nhanh: **đang ở đâu → đã làm gì → làm gì ti
     - **Baseline Random ($\mathbb{E}[\text{P@10}] = 0.000038$):** `P@10 = 0.0000`, `NDCG@10 = 0.0000`, `HitRate@10 = 0.00%`
     - **Baseline Popularity:** `P@10 = 0.0040`, `NDCG@10 = 0.0041`, `HitRate@10 = 3.33%`
     - **Exp 2 (ALS-only):** `P@10 = 0.0187`, `NDCG@10 = 0.0198`, `HitRate@10 = 12.67%`
-    - **Exp 1 (PPR-only):** `P@10 = 0.0273`, `NDCG@10 = 0.0313`, `HitRate@10 = 22.00%`
+    - **Exp 1 (PPR-only):** `P@10 = 0.0273`, `NDCG@10 = 0.0314`, `HitRate@10 = 22.00%`
     - **Exp 3 (Hybrid ALS + PPR):** `P@10 = 0.0333`, `NDCG@10 = 0.0381`, `HitRate@10 = 23.33%`
     - **Exp 4 (Hybrid + Recency):** `P@10 = 0.0320`, `NDCG@10 = 0.0347`, `HitRate@10 = 24.00%`
 - [x] **5. Tuần 6–7:** đồng bộ `features/` với `graph/`, benchmark theo kích thước dữ liệu (`notebooks/05_scalability_benchmark.py`), demo Streamlit trên dữ liệu thật (`streamlit_app/app.py` + `data/sample/dblp_v12_snapshot.json`).

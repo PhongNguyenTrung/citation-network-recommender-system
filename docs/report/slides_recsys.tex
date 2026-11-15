@@ -300,17 +300,17 @@
 \end{slideheader}
 
 \begin{minipage}[t]{0.485\linewidth}\vspace{0pt}
-  \begin{contentbox}{4.1. Uy tín toàn cục (Global PageRank -- 68,8 giây)}
+  \begin{contentbox}{4.1. Uy tín toàn cục (Global PageRank -- 63,3 giây)}
     \begin{itemize}
       \item Tương quan hạng Spearman giữa PageRank và số lượt trích dẫn trên $4{,}89$ triệu bài đạt \textbf{$r_s = 0{,}8977$}, khẳng định tính nhất quán của mạng lưới.
       \item Các công trình nền tảng đều nằm trong nhóm \textbf{top 0,01\%--0,03\%} của năm xuất bản: \textit{Shannon (1949, PR \#1 toàn mạng)}, \textit{AlexNet (2012, hạng 1/257.673)}, \textit{ResNet (2016, hạng 2/310.591)}.
     \end{itemize}
   \end{contentbox}
 
-  \begin{contentbox}{4.2. Cộng đồng LPA và khoảng trống nghiên cứu (120,7 giây)}
+  \begin{contentbox}{4.2. Cộng đồng LPA và khoảng trống nghiên cứu (130,9 giây)}
     \begin{itemize}
-      \item Thuật toán LPA (5 vòng lặp, $98{,}7\text{s}$) phân hoạch mạng thành \textbf{547 cộng đồng lớn} ($\ge 1.000$ bài, bao phủ $1{,}63$ triệu bài báo).
-      \item Đối sánh với mô hình cấu hình bậc ($22{,}0\text{s}$) phát hiện \textbf{24.150 cặp cộng đồng} chia sẻ $\ge 2$ chủ đề (\code{fos}) nhưng có $\text{bridge\_ratio} \ll 1$:
+      \item Thuật toán LPA (5 vòng lặp, $99{,}7\text{s}$) phân hoạch mạng thành \textbf{547 cộng đồng lớn} ($\ge 1.000$ bài, bao phủ $1{,}63$ triệu bài báo).
+      \item Đối sánh với mô hình cấu hình bậc ($31{,}2\text{s}$, $E_{\text{exp}} \ge 10$) phát hiện \textbf{13.992 cặp cộng đồng} chia sẻ $\ge 2$ chủ đề (\code{fos}) nhưng có $\text{bridge\_ratio} < 1$:
     \end{itemize}
     \vspace{2pt}
     \footnotesize
@@ -318,29 +318,29 @@
       \toprule
       \textbf{Cặp cộng đồng} & \textbf{Thực tế} & \textbf{Kỳ vọng} & \textbf{Chủ đề chung tiêu biểu} \\
       \midrule
-      \code{110175884} -- \code{137285897} & 0 & 20,62 & Machine learning, Pattern recognition \\
-      \code{138290785} -- \code{1512015702} & 0 & 19,96 & Algorithm, Discrete mathematics \\
-      \code{108678471} -- \code{110175884} & 0 & 13,17 & Data mining, Theoretical CS \\
+      \code{1923680614} -- \code{1939228150} & 2 & 30,88 & Computer network, Distributed computing \\
+      \code{105232971} -- \code{117491841} & 5 & 24,97 & Computer vision, Image segmentation \\
+      \code{103206350} -- \code{1440897814} & 31 & 201,97 & Wireless, Real-time computing \\
       \bottomrule
     \end{tabularx}
   \end{contentbox}
 \end{minipage}
 \hfill
 \begin{minipage}[t]{0.495\linewidth}\vspace{0pt}
-  \begin{contentbox}{4.3. Kiểm toán trích dẫn hai chiều (Motif 2-Cycle -- 5,4 giây)}
+  \begin{contentbox}{4.3. Kiểm toán trích dẫn hai chiều (Motif 2-Cycle -- 6,7 giây)}
     Phát hiện tổng cộng \textbf{87.396} cặp bài báo trích dẫn qua lại $(a \leftrightarrow b)$, được phân loại tự động thành:
     \begin{itemize}
-      \item \textbf{49.973 cặp (57,2\%) -- Tự trích dẫn (\code{SELF-CITATION}):} hai bài có chung ít nhất một tác giả (theo \code{id} hoặc tên chuẩn hóa).
+      \item \textbf{51.959 cặp (59,5\%) -- Tự trích dẫn (\code{SELF-CITATION}):} hai bài có chung ít nhất một tác giả (theo \code{id} hoặc tên chuẩn hóa).
       \item \textbf{13.256 cặp (15,2\%) -- Nhiễu niên đại (\code{LIKELY DATA ERROR}):} chênh lệch năm xuất bản $> 1$ năm do cập nhật bản in sau.
-      \item \textbf{24.167 cặp (27,6\%) -- Cần rà soát (\code{REVIEW}):} trích dẫn chéo giữa hai nhóm tác giả độc lập trong cùng thời kỳ; phát hiện \textbf{10.297 cặp tác giả} lặp lại hành vi trích dẫn qua lại ở $\ge 2$ cặp bài báo.
+      \item \textbf{22.181 cặp (25,4\%) -- Cần rà soát (\code{REVIEW}):} trích dẫn chéo giữa hai nhóm tác giả độc lập trong cùng thời kỳ; phát hiện \textbf{8.193 cặp tác giả} lặp lại hành vi trích dẫn qua lại ở $\ge 2$ cặp bài báo.
     \end{itemize}
   \end{contentbox}
 
-  \begin{contentbox}{4.4. Phát hiện bất thường PageRank theo năm (11,8 giây)}
+  \begin{contentbox}{4.4. Phát hiện bất thường PageRank theo năm (21,7 giây)}
     Sử dụng ngưỡng đuôi $1\%$ của tỷ số chuẩn hóa theo từng năm công bố:
     \begin{itemize}
-      \item \textbf{138.025 bài báo \code{Hidden Gem}:} số lượt trích dẫn thấp nhưng được trích dẫn trực tiếp bởi các công trình có PageRank rất cao.
-      \item \textbf{38.121 bài báo \code{Inflation Suspect}:} có $\ge 10$ trích dẫn (xuất bản từ năm 2000) nhưng toàn bộ đến từ các đỉnh ngoại vi uy tín thấp.
+      \item \textbf{20.150 bài báo \code{Hidden Gem}:} số lượt trích dẫn thấp ($\ge 3$) nhưng được trích dẫn trực tiếp bởi các công trình có PageRank rất cao.
+      \item \textbf{551 bài báo \code{Inflation Suspect}:} có $\ge 10$ trích dẫn (xuất bản từ năm 2000) nhưng phần lớn đến từ các đỉnh ngoại vi uy tín thấp (\textbf{3 bài} đồng thời nằm trong cặp \code{REVIEW}).
     \end{itemize}
   \end{contentbox}
 \end{minipage}
@@ -370,7 +370,7 @@
       Baseline: Random ($\mathbb{E}=3{,}8\cdot 10^{-5}$) & — & 0,0000 & 0,0000 & 0,0000 & 0,0\% \\
       Baseline: Popularity & — & 0,0040 & 0,0027 & 0,0041 & 3,3\% \\
       Exp 2: Chỉ dùng lọc cộng tác (ALS) & $(1{,}00;0{,}00;0{,}00)$ & 0,0187 & 0,0130 & 0,0198 & 12,7\% \\
-      Exp 1: Chỉ dùng đồ thị (PPR) & $(0{,}00;1{,}00;0{,}00)$ & 0,0273 & 0,0227 & 0,0313 & 22,0\% \\
+      Exp 1: Chỉ dùng đồ thị (PPR) & $(0{,}00;1{,}00;0{,}00)$ & 0,0273 & 0,0227 & 0,0314 & 22,0\% \\
       \textbf{Exp 3: ALS + PPR [Đề xuất]} & $(0{,}70;0{,}30;0{,}00)$ & \textbf{0,0333} & \textbf{0,0242} & \textbf{0,0381} & 23,3\% \\
       Exp 4: ALS + PPR + Recency & $(0{,}65;0{,}25;0{,}10)$ & 0,0320 & 0,0227 & 0,0347 & \textbf{24,0\%} \\
       \bottomrule
@@ -390,16 +390,16 @@
       \toprule
       \textbf{\#} & \textbf{KQ} & \textbf{Năm} & \textbf{Hybrid} & \textbf{ALS} & \textbf{PPR} & \textbf{Tiêu đề bài báo được gợi ý} \\
       \midrule
-      1 & \textbf{HIT} & 2015 & 0,940 & 1,000 & 0,919 & ImageNet Large Scale Visual Recognition Challenge \\
-      2 & — & 2014 & 0,929 & 0,984 & 0,999 & Rich Feature Hierarchies for Accurate Object... \\
-      3 & \textbf{HIT} & 2015 & 0,892 & 0,988 & 0,760 & Deep Residual Learning for Image Recognition \\
+      1 & \textbf{HIT} & 2015 & 0,940 & 1,000 & 0,918 & ImageNet Large Scale Visual Recognition Challenge \\
+      2 & — & 2014 & 0,929 & 0,984 & 0,998 & Rich Feature Hierarchies for Accurate Object... \\
+      3 & \textbf{HIT} & 2015 & 0,892 & 0,988 & 0,759 & Deep Residual Learning for Image Recognition \\
       4 & \textbf{HIT} & 2014 & 0,885 & 0,991 & 0,804 & Caffe: Convolutional Architecture for Fast... \\
-      5 & — & 2016 & 0,880 & 0,950 & 0,729 & Deep Residual Learning for Image Recognition \\
+      5 & — & 2016 & 0,879 & 0,950 & 0,728 & Deep Residual Learning for Image Recognition \\
       6 & — & 2015 & 0,876 & 0,991 & 0,688 & Going deeper with convolutions \\
       7 & — & 2015 & 0,847 & 0,917 & 0,763 & Delving Deep into Rectifiers: Surpassing... \\
       8 & — & 2010 & 0,845 & 0,962 & 0,879 & Object Detection with Discriminatively... \\
-      9 & \textbf{HIT} & 2012 & 0,844 & 0,999 & 0,780 & ImageNet Classification with Deep CNNs \\
-      10 & — & 2009 & 0,841 & 0,972 & 0,836 & ImageNet: A large-scale hierarchical image... \\
+      9 & \textbf{HIT} & 2012 & 0,844 & 0,999 & 0,779 & ImageNet Classification with Deep CNNs \\
+      10 & — & 2009 & 0,840 & 0,972 & 0,835 & ImageNet: A large-scale hierarchical image... \\
       \bottomrule
     \end{tabularx}
     \end{center}

@@ -56,7 +56,7 @@ from citation_network.graph.community import CommunityDetector
 from citation_network.graph.motif import MotifAnalyzer
 from citation_network.graph.pagerank import PageRankAnalyzer, compute_spearman_correlation
 
-ON_DATABRICKS = "DATABRICKS_RUNTIME_VERSION" in os.environ
+ON_DATABRICKS = "DATABRICKS_RUNTIME_VERSION" in os.environ or "connect" in type(spark).__module__
 
 # Dữ liệu thật: bảng Delta do notebook 00_ingest_aminer tạo ra (sửa schema nếu khác)
 TARGET_SCHEMA = "workspace.default"

@@ -65,6 +65,7 @@ DERIVED_TABLES = [
     "global_pagerank",
     "communities",
     "pagerank_anomalies",
+    "train_pagerank",
     "als_train_interactions",
     "als_user_factors",
     "als_item_factors",
