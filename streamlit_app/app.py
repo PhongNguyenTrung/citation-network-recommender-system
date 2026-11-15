@@ -44,6 +44,7 @@ def build_openalex_url(paper_id: str, title: str) -> str:
         return f"https://openalex.org/W{pid}"
     return build_scholar_url(title)
 
+
 # ==============================================================================
 # Page configuration
 # ==============================================================================
@@ -577,13 +578,13 @@ with st.grid(4, gap="small"):
     )
     st.metric(
         "Hybrid P@10 / HitRate@10",
-        "12.73% / 60.0%" if use_real_dblp else "5 features active",
-        delta="+21.6% vs ALS-only" if use_real_dblp else "Ready",
+        "3.33% / 23.3%" if use_real_dblp else "5 features active",
+        delta="8.3× vs Popularity (+78.1% vs ALS)" if use_real_dblp else "Ready",
         border=True,
         height="stretch",
-        chart_data=[4.73, 10.47, 12.67, 12.73] if use_real_dblp else None,
+        chart_data=[0.40, 1.87, 2.73, 3.33] if use_real_dblp else None,
         chart_type="bar",
-        help="Ablation study performance on DBLP V12 temporal split (train < 2018, test ≥ 2018).",
+        help="Full-catalog ablation study (373,213 papers) on DBLP V12 temporal split (Exp 3: Hybrid ALS + PPR).",
     )
 
 
@@ -781,7 +782,7 @@ if tab1.open:
 
         if use_real_dblp and dblp_snapshot is not None:
             with st.expander(
-                "Real DBLP V12 case study: Researcher #2166068704 (7 / 10 ground-truth hits ≥ 2018)",
+                "Real DBLP V12 full-catalog case study: Researcher #2343918166 (4 / 10 ground-truth hits ≥ 2018)",
                 icon=":material/workspace_premium:",
                 expanded=not is_live_mode,
             ):
@@ -819,9 +820,7 @@ if tab1.open:
                         "Hybrid Score": st.column_config.ProgressColumn(
                             "Hybrid score", min_value=0.0, max_value=1.0, format="%.4f"
                         ),
-                        "arXiv": st.column_config.LinkColumn(
-                            "arXiv", display_text="arXiv ↗"
-                        ),
+                        "arXiv": st.column_config.LinkColumn("arXiv", display_text="arXiv ↗"),
                         "Scholar": st.column_config.LinkColumn(
                             "Google Scholar", display_text="Scholar ↗"
                         ),
@@ -1225,13 +1224,34 @@ if tab3.open:
 
         star_results = []
         ref_year = 2021 if use_real_dblp else 2026
+        max_pr = (
+            max((float(p.get("global_pagerank", 0.0) or 0.0) for p in eligible), default=0.0) or 1.0
+        )
+        max_cites = max((int(p.get("n_citation", 0) or 0) for p in eligible), default=1) or 1
+        max_log_vel = (
+            max(
+                (
+                    math.log1p(
+                        (p.get("n_citation", 0) or 0) / max(1, ref_year - p.get("year", 2020) + 1)
+                    )
+                    for p in eligible
+                ),
+                default=1.0,
+            )
+            or 1.0
+        )
         for p in eligible:
             cites = p.get("n_citation", 0)
             age = max(1, ref_year - p.get("year", 2020) + 1)
             velocity = cites / age
-            authority = min(1.0, (cites * 2.0) / 3000.0) if cites < 3000 else 0.95
-            rising_score = round(0.55 * authority + 0.45 * min(1.0, math.log1p(velocity) / 7.5), 3)
-            projected_cites = int(cites * (1.0 + min(2.5, (velocity / 150.0) ** 0.5 * 1.5)))
+            raw_pr = float(p.get("global_pagerank", 0.0) or 0.0)
+            authority = (
+                raw_pr / max_pr
+                if raw_pr > 0.0
+                else math.log1p(cites) / max(1e-6, math.log1p(max_cites))
+            )
+            vel_norm = math.log1p(velocity) / max_log_vel
+            rising_score = round(0.55 * authority + 0.45 * vel_norm, 3)
 
             star_results.append(
                 {
@@ -1240,9 +1260,9 @@ if tab3.open:
                     "Year": p.get("year", 0),
                     "Citations": cites,
                     "Velocity (cites/yr)": round(velocity, 1),
+                    "Global PageRank": round(raw_pr, 6),
                     "Authority Score": round(authority, 3),
                     "Rising Score": min(1.0, rising_score),
-                    "Projected Cites (+3 yrs)": max(cites + 100, projected_cites),
                     "arXiv": build_arxiv_url(p["title"], p.get("arxiv_id")),
                     "Scholar": build_scholar_url(p["title"]),
                     "OpenAlex": build_openalex_url(p.get("id", ""), p["title"]),
@@ -1274,12 +1294,10 @@ if tab3.open:
                             "Velocity (cites/yr)": st.column_config.NumberColumn(
                                 "Velocity (cites/yr)", format="%.1f"
                             ),
-                            "Projected Cites (+3 yrs)": st.column_config.NumberColumn(
-                                "Projected citations (+3 yrs)"
+                            "Global PageRank": st.column_config.NumberColumn(
+                                "Global PageRank", format="%.6f"
                             ),
-                            "arXiv": st.column_config.LinkColumn(
-                                "arXiv", display_text="arXiv ↗"
-                            ),
+                            "arXiv": st.column_config.LinkColumn("arXiv", display_text="arXiv ↗"),
                             "Scholar": st.column_config.LinkColumn(
                                 "Google Scholar", display_text="Scholar ↗"
                             ),
@@ -1423,15 +1441,11 @@ if tab4.open:
                     "Observed PageRank": st.column_config.NumberColumn(
                         "Observed PageRank", format="%.6f"
                     ),
-                    "arXiv": st.column_config.LinkColumn(
-                        "arXiv", display_text="arXiv ↗"
-                    ),
+                    "arXiv": st.column_config.LinkColumn("arXiv", display_text="arXiv ↗"),
                     "Scholar": st.column_config.LinkColumn(
                         "Google Scholar", display_text="Scholar ↗"
                     ),
-                    "OpenAlex": st.column_config.LinkColumn(
-                        "OpenAlex", display_text="OpenAlex ↗"
-                    ),
+                    "OpenAlex": st.column_config.LinkColumn("OpenAlex", display_text="OpenAlex ↗"),
                 },
                 hide_index=True,
                 alt="PageRank to organic citation anomaly ratios identifying hidden gems and citation inflation suspects",
@@ -1466,30 +1480,42 @@ if tab5.open:
             help="Select citations included in your manuscript draft.",
         )
 
-        if manuscript_refs:
-            venue_counts: dict[str, int] = {}
-            for ref_id in manuscript_refs:
-                v = papers_by_id.get(ref_id, {}).get("venue", "Unknown")
-                if v and v != "Unknown":
-                    venue_counts[v] = venue_counts.get(v, 0) + 1
-            if not venue_counts:
-                venue_counts = {"IEEE Transactions on Information Theory": len(manuscript_refs)}
+        venue_counts: dict[str, int] = {}
+        for ref_id in manuscript_refs:
+            v = papers_by_id.get(ref_id, {}).get("venue", "Unknown")
+            if v and v != "Unknown":
+                venue_counts[v] = venue_counts.get(v, 0) + 1
+        if manuscript_refs and not venue_counts:
+            st.info(
+                "None of the selected references has a known venue, so there is not enough "
+                "data to recommend a target venue.",
+                icon=":material/info:",
+            )
+
+        if venue_counts:
+            venue_stats: dict[str, tuple[int, float]] = {}
+            for v in venue_counts:
+                vp = [p for p in papers_data if p.get("venue") == v]
+                n_vp = max(1, len(vp))
+                mean_c = sum(int(p.get("n_citation", 0) or 0) for p in vp) / n_vp
+                venue_stats[v] = (len(vp), mean_c)
+            max_log_vc = (
+                max((math.log1p(mc) for _, mc in venue_stats.values()), default=1.0) or 1.0
+            )
 
             venue_match = []
             for v, cnt in venue_counts.items():
-                sim_score = min(1.0, 0.45 + (cnt / len(manuscript_refs)) * 0.55)
-                prestige = (
-                    0.94
-                    if any(k in v for k in ("IEEE", "ACM", "Systems", "Neural", "Vision"))
-                    else 0.82
-                )
+                n_vp, mean_c = venue_stats.get(v, (1, 0.0))
+                sim_score = cnt / max(1, len(manuscript_refs))
+                prestige = round(math.log1p(mean_c) / max_log_vc, 3)
                 overall_score = round(0.55 * sim_score + 0.45 * prestige, 3)
 
                 venue_match.append(
                     {
                         "Venue": v,
-                        "Rank / Tier": "CORE A* / Q1" if prestige >= 0.90 else "CORE A / Q1",
-                        "References Alignment": f"{cnt} papers",
+                        "References Alignment": f"{cnt}/{len(manuscript_refs)} papers",
+                        "Indexed in Subgraph": n_vp,
+                        "Mean Citations": round(mean_c, 1),
                         "Prestige Score": prestige,
                         "Submission Match Score": overall_score,
                     }
@@ -1516,7 +1542,10 @@ if tab5.open:
                                 "Match score", min_value=0.0, max_value=1.0, format="%.2f"
                             ),
                             "Prestige Score": st.column_config.ProgressColumn(
-                                "Prestige", min_value=0.0, max_value=1.0, format="%.2f"
+                                "Corpus prestige (norm)", min_value=0.0, max_value=1.0, format="%.2f"
+                            ),
+                            "Mean Citations": st.column_config.NumberColumn(
+                                "Mean citations", format="%.1f"
                             ),
                         },
                         hide_index=True,
@@ -1596,10 +1625,14 @@ if tab6.open:
                         alt="Ablation study table comparing PPR-only, ALS-only, Hybrid ALS+PPR, and Full Hybrid with Recency",
                     )
                     st.success(
-                        "Combining ALS collaborative filtering with 1-hop/2-hop Personalized PageRank and Recency "
-                        "boosts **Precision@10 by +21.6%** (`0.1047` → `0.1273`), **NDCG@10 by +18.6%** (`0.1099` → `0.1303`), "
-                        "and reaches a **60.0% HitRate@10** on unseen post-2018 citations.",
-                        title="Key ablation finding",
+                        "Under full-catalog ranking across **373,213 papers** (`Pool Recall = 21.79%`), "
+                        "**Exp 3: Hybrid (ALS + PPR)** is the recommended configuration, achieving **876×** Random and **8.3×** "
+                        "Popularity (`0.0040` → `0.0333`; ALS is **4.7×** and PPR is **6.8×** Popularity). "
+                        "Paired bootstrap (`B = 10,000, N = 150`, 95% CI) confirms that **Exp 3 significantly outperforms ALS-only** "
+                        "(`+78.1%` P@10, `Δ = +0.0147 [+0.0047, +0.0247]`), while the `+22.0%` observed sample gain over PPR-only "
+                        "(`Δ = +0.0060 [-0.0060, +0.0187]`) crosses 0 at `N = 150`. Adding Recency (`Exp 4`) does not improve "
+                        "ranking quality (`P@10 = 0.0320` vs `0.0333`, `NDCG@10 = 0.0347` vs `0.0381`; HitRate differs by only 1 user).",
+                        title="Key full-catalog ablation & paired bootstrap finding",
                         icon=":material/verified:",
                     )
             with col_ab2:
@@ -1660,7 +1693,7 @@ if tab6.open:
                     st.info(
                         "While citation edges grow **6.25×** from Tier 1 (`7.29M` edges) "
                         "to Tier 3 (`45.56M` edges), total distributed execution time increases by only **2.46×** (`112.4s` → `276.0s`). "
-                        "Single-node in-memory `NetworkX DiGraph` requires **~25.5 GB RAM** and crashes with OOM on standard 16–24 GB nodes.",
+                        "An in-memory single-node `NetworkX DiGraph` is estimated at **~25.5 GB RAM**, exceeding the RAM of standard 16–24 GB machines.",
                         title="Sub-linear distributed scaling",
                         icon=":material/speed:",
                     )
