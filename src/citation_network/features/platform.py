@@ -56,7 +56,6 @@ class CitationNetworkPlatform:
         """Feature 1: Hybrid personalized paper recommendation."""
         ppr_df = self.pagerank_analyzer.run_personalized_pagerank(
             seed_paper_ids=user_read_paper_ids,
-            reset_probability=0.15,
             max_iter=10,
         ).select("id", "ppr_score")
 

@@ -28,7 +28,7 @@ class ResearchGapDetector:
             vertices_df=self.papers_df,
             edges_df=self.citations_df,
         )
-        return detector.detect_communities(max_iter=max_iter)
+        return detector.run_lpa(max_iter=max_iter)
 
     def find_gaps(
         self,
@@ -38,9 +38,7 @@ class ResearchGapDetector:
     ) -> DataFrame:
         """Identify pairs of communities with semantic affinity but sparse citations."""
         comm_col = "community" if "community" in communities_df.columns else "label"
-        normalized_comm = communities_df.select(
-            F.col("id"), F.col(comm_col).alias("community")
-        )
+        normalized_comm = communities_df.select(F.col("id"), F.col(comm_col).alias("community"))
 
         if self.papers_df is not None and "fos" in self.papers_df.columns:
             return CommunityDetector.find_research_gaps(

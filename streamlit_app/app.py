@@ -214,11 +214,11 @@ def live_recommend_for_author(author_id: str, top_k: int = 10) -> list[dict[str,
     scored_df = (
         cand_df.crossJoin(uf_df.select(F.col(u_feat_col).alias("u_feat")).limit(1))
         .join(if_df, on="item_id", how="left")
-        .join(pr_df.select(F.col("id").alias("item_id"), "global_pagerank"), on="item_id", how="left")
         .join(
-            papers_df.select(
-                F.col("id").alias("item_id"), "title", "venue", "year", "n_citation"
-            ),
+            pr_df.select(F.col("id").alias("item_id"), "global_pagerank"), on="item_id", how="left"
+        )
+        .join(
+            papers_df.select(F.col("id").alias("item_id"), "title", "venue", "year", "n_citation"),
             on="item_id",
             how="inner",
         )
@@ -729,8 +729,7 @@ with tab1:
             )
 
     paper_options = {
-        p["id"]: f"{p['title']} [{p.get('venue', 'Unknown')}, {p.get('year')}]"
-        for p in papers_data
+        p["id"]: f"{p['title']} [{p.get('venue', 'Unknown')}, {p.get('year')}]" for p in papers_data
     }
 
     col_t1_left, col_t1_right = st.columns([1, 1], gap="medium")
@@ -1148,9 +1147,7 @@ with tab4:
     st.dataframe(
         pd.DataFrame(anomaly_data),
         column_config={
-            "Observed PageRank": st.column_config.NumberColumn(
-                "Observed PageRank", format="%.6f"
-            ),
+            "Observed PageRank": st.column_config.NumberColumn("Observed PageRank", format="%.6f"),
         },
         hide_index=True,
         width="stretch",

@@ -89,7 +89,11 @@ class ALSRecommender:
             raise RuntimeError("Model is not fitted. Call fit() or set_factors() first.")
 
         df = candidates_df
-        if "user_idx" not in df.columns and "user_id" in df.columns and self.user_mapping is not None:
+        if (
+            "user_idx" not in df.columns
+            and "user_id" in df.columns
+            and self.user_mapping is not None
+        ):
             df = df.join(self.user_mapping, "user_id", "inner")
         if "item_idx" not in df.columns:
             join_col = "item_id" if "item_id" in df.columns else "id"
@@ -145,7 +149,9 @@ class ALSRecommender:
         if self.model is None:
             raise RuntimeError("Model is not fitted. Call fit() first.")
         if self.user_mapping is None or self.item_mapping is None:
-            raise RuntimeError("User/item mappings are required. Pass full interactions_df to fit().")
+            raise RuntimeError(
+                "User/item mappings are required. Pass full interactions_df to fit()."
+            )
 
         user_row = self.user_mapping.filter(F.col("user_id") == user_id).select("user_idx")
         items = self.item_mapping.withColumnRenamed("item_id", "id")
@@ -169,12 +175,16 @@ class ALSRecommender:
         if self.model is None:
             raise RuntimeError("Model is not fitted. Call fit() first.")
         if self.user_mapping is None or self.item_mapping is None:
-            raise RuntimeError("User/item mappings are required. Pass full interactions_df to fit().")
+            raise RuntimeError(
+                "User/item mappings are required. Pass full interactions_df to fit()."
+            )
 
         target_users = self.user_mapping
         if users_df is not None:
             join_col = "user_id" if "user_id" in users_df.columns else "user_idx"
-            target_users = target_users.join(users_df.select(join_col).distinct(), join_col, "inner")
+            target_users = target_users.join(
+                users_df.select(join_col).distinct(), join_col, "inner"
+            )
 
         pairs = target_users.crossJoin(self.item_mapping.withColumnRenamed("item_id", "id"))
         scored = self.score_candidates(pairs)

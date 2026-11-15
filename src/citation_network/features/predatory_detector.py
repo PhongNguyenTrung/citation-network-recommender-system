@@ -27,10 +27,9 @@ class PredatoryRingDetector:
         """Identify direct 2-cycles: paper A cites B and paper B cites A (rare in valid academic DAGs)."""
         analyzer = MotifAnalyzer(
             graph=self.graph,
-            vertices_df=self.papers_df,
             edges_df=self.citations_df,
         )
-        return analyzer.find_reciprocal_citations()
+        return analyzer.find_reciprocal_cycles(papers_df=self.papers_df)
 
     def detect_pagerank_anomalies(self, anomaly_ratio_threshold: float = 3.0) -> DataFrame:
         """Flag papers whose citations bring far less PageRank than their count predicts.

@@ -35,7 +35,9 @@ class HybridRanker:
     ) -> DataFrame:
         """Join candidate recommendations with graph scores and paper metadata."""
         joined = (
-            candidates_df.join(ppr_df, "id", "outer" if "als_score" in candidates_df.columns else "left")
+            candidates_df.join(
+                ppr_df, "id", "outer" if "als_score" in candidates_df.columns else "left"
+            )
             .join(papers_meta_df, "id", "inner")
             .na.fill({"als_score": 0.0, "ppr_score": 0.0, "year": self.base_year})
         )
@@ -54,8 +56,16 @@ class HybridRanker:
                 F.max("als_score").alias("max_als"),
                 F.max("ppr_score").alias("max_ppr"),
             ).first()
-            max_als = float(stats["max_als"]) if stats and stats["max_als"] and stats["max_als"] > 0 else 1.0
-            max_ppr = float(stats["max_ppr"]) if stats and stats["max_ppr"] and stats["max_ppr"] > 0 else 1.0
+            max_als = (
+                float(stats["max_als"])
+                if stats and stats["max_als"] and stats["max_als"] > 0
+                else 1.0
+            )
+            max_ppr = (
+                float(stats["max_ppr"])
+                if stats and stats["max_ppr"] and stats["max_ppr"] > 0
+                else 1.0
+            )
             als_term = F.greatest(F.lit(0.0), F.col("als_score") / F.lit(max_als))
             ppr_term = F.greatest(F.lit(0.0), F.col("ppr_score") / F.lit(max_ppr))
         else:
