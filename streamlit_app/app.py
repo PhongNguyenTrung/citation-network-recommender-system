@@ -23,6 +23,14 @@ def build_scholar_url(title: str) -> str:
     return f"https://scholar.google.com/scholar?q={q}"
 
 
+def build_arxiv_url(title: str, arxiv_id: str | None = None) -> str:
+    """Returns a direct arXiv abstract URL if `arxiv_id` is given, else arXiv title search URL."""
+    if arxiv_id and str(arxiv_id).strip():
+        return f"https://arxiv.org/abs/{str(arxiv_id).strip()}"
+    q = urllib.parse.quote_plus(str(title).strip())
+    return f"https://arxiv.org/search/?query={q}&searchtype=title&abstracts=show"
+
+
 def build_semantic_scholar_url(title: str) -> str:
     """Returns a Semantic Scholar search URL for the given paper title."""
     q = urllib.parse.quote_plus(str(title).strip())
@@ -729,6 +737,7 @@ if tab1.open:
                                 + w_gamma * item["recency_score"],
                                 4,
                             )
+                            item["arXiv"] = build_arxiv_url(item["title"], item.get("arxiv_id"))
                             item["Scholar"] = build_scholar_url(item["title"])
                             item["OpenAlex"] = build_openalex_url(item["id"], item["title"])
                         live_df = pd.DataFrame(live_recs).sort_values(
@@ -750,6 +759,9 @@ if tab1.open:
                                     "Recency", format="%.4f"
                                 ),
                                 "n_citation": st.column_config.NumberColumn("Citations"),
+                                "arXiv": st.column_config.LinkColumn(
+                                    "arXiv", display_text="arXiv ↗"
+                                ),
                                 "Scholar": st.column_config.LinkColumn(
                                     "Google Scholar", display_text="Scholar ↗"
                                 ),
@@ -795,6 +807,7 @@ if tab1.open:
                             "ALS (norm)": round(item["als_score"], 4),
                             "PPR (norm)": round(item["ppr_score"], 4),
                             "Recency": round(item["recency_score"], 4),
+                            "arXiv": build_arxiv_url(item["title"], item.get("arxiv_id")),
                             "Scholar": build_scholar_url(item["title"]),
                             "OpenAlex": build_openalex_url(item.get("id", ""), item["title"]),
                         }
@@ -805,6 +818,9 @@ if tab1.open:
                     column_config={
                         "Hybrid Score": st.column_config.ProgressColumn(
                             "Hybrid score", min_value=0.0, max_value=1.0, format="%.4f"
+                        ),
+                        "arXiv": st.column_config.LinkColumn(
+                            "arXiv", display_text="arXiv ↗"
                         ),
                         "Scholar": st.column_config.LinkColumn(
                             "Google Scholar", display_text="Scholar ↗"
@@ -866,6 +882,11 @@ if tab1.open:
                 if kws:
                     st.markdown("Topics: " + " ".join([f":gray-badge[{kw}]" for kw in kws[:6]]))
                 with st.container(horizontal=True):
+                    st.link_button(
+                        "arXiv",
+                        build_arxiv_url(seed_paper.get("title", ""), seed_paper.get("arxiv_id")),
+                        icon=":material/article:",
+                    )
                     st.link_button(
                         "Google Scholar",
                         build_scholar_url(seed_paper.get("title", "")),
@@ -983,6 +1004,11 @@ if tab1.open:
                     st.caption(f"Authors: {', '.join(item['authors'])}")
                     st.markdown(f":blue[**Why recommended:**] {item['explanation']}")
                     with st.container(horizontal=True):
+                        st.link_button(
+                            "arXiv",
+                            build_arxiv_url(item["title"], item.get("arxiv_id")),
+                            icon=":material/article:",
+                        )
                         st.link_button(
                             "Google Scholar",
                             build_scholar_url(item["title"]),
@@ -1217,6 +1243,7 @@ if tab3.open:
                     "Authority Score": round(authority, 3),
                     "Rising Score": min(1.0, rising_score),
                     "Projected Cites (+3 yrs)": max(cites + 100, projected_cites),
+                    "arXiv": build_arxiv_url(p["title"], p.get("arxiv_id")),
                     "Scholar": build_scholar_url(p["title"]),
                     "OpenAlex": build_openalex_url(p.get("id", ""), p["title"]),
                 }
@@ -1249,6 +1276,9 @@ if tab3.open:
                             ),
                             "Projected Cites (+3 yrs)": st.column_config.NumberColumn(
                                 "Projected citations (+3 yrs)"
+                            ),
+                            "arXiv": st.column_config.LinkColumn(
+                                "arXiv", display_text="arXiv ↗"
                             ),
                             "Scholar": st.column_config.LinkColumn(
                                 "Google Scholar", display_text="Scholar ↗"
@@ -1374,6 +1404,7 @@ if tab4.open:
         anom_rows = []
         for row in anomaly_data:
             r_copy = dict(row)
+            r_copy["arXiv"] = build_arxiv_url(r_copy.get("Title", ""))
             r_copy["Scholar"] = build_scholar_url(r_copy.get("Title", ""))
             r_copy["OpenAlex"] = build_openalex_url(
                 r_copy.get("Paper ID", ""), r_copy.get("Title", "")
@@ -1391,6 +1422,9 @@ if tab4.open:
                 column_config={
                     "Observed PageRank": st.column_config.NumberColumn(
                         "Observed PageRank", format="%.6f"
+                    ),
+                    "arXiv": st.column_config.LinkColumn(
+                        "arXiv", display_text="arXiv ↗"
                     ),
                     "Scholar": st.column_config.LinkColumn(
                         "Google Scholar", display_text="Scholar ↗"
