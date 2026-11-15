@@ -8,6 +8,7 @@ from citation_network.features.predatory_detector import PredatoryRingDetector
 from citation_network.features.research_gap import ResearchGapDetector
 from citation_network.features.rising_star import RisingStarPredictor
 from citation_network.features.venue_recommender import VenueRecommender
+from citation_network.graph.pagerank import PageRankAnalyzer
 from citation_network.recommender.hybrid import HybridRanker
 
 
@@ -35,11 +36,16 @@ class CitationNetworkPlatform:
         self.als_model = als_model
 
         # Submodules
-        self.gap_detector = ResearchGapDetector(graph, citations_df)
+        self.gap_detector = ResearchGapDetector(graph, citations_df, papers_df=papers_df)
         self.rising_star = RisingStarPredictor(papers_df, citations_df, pagerank_df)
-        self.predatory_detector = PredatoryRingDetector(graph, papers_df, pagerank_df)
+        self.predatory_detector = PredatoryRingDetector(
+            graph, papers_df, pagerank_df, citations_df=citations_df
+        )
         self.venue_recommender = VenueRecommender(papers_df, pagerank_df)
         self.hybrid_ranker = HybridRanker()
+        self.pagerank_analyzer = PageRankAnalyzer(
+            graph=graph, vertices_df=papers_df, edges_df=citations_df
+        )
 
     def recommend_papers(
         self,
@@ -48,12 +54,11 @@ class CitationNetworkPlatform:
         top_k: int = 10,
     ) -> DataFrame:
         """Feature 1: Hybrid personalized paper recommendation."""
-        # Calculate Personalized PageRank using user read papers as seeds
-        ppr_df = self.graph.pageRank(
-            resetProbability=0.15,
-            maxIter=10,
-            sourceId=user_read_paper_ids[0] if user_read_paper_ids else None,
-        ).vertices.selectExpr("id", "pagerank as ppr_score")
+        ppr_df = self.pagerank_analyzer.run_personalized_pagerank(
+            seed_paper_ids=user_read_paper_ids,
+            reset_probability=0.15,
+            max_iter=10,
+        ).select("id", "ppr_score")
 
         return self.hybrid_ranker.rank(
             candidates_df=candidate_papers_df,

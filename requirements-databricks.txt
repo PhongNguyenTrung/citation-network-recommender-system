@@ -1,0 +1,12 @@
+# Databricks Connect environment (remote execution on a Databricks cluster / serverless).
+# Requires Python 3.12 to match Databricks Runtime 17.x.
+# NOTE: Do NOT install `pyspark` or `delta-spark` here - databricks-connect ships its own
+# `pyspark` module and conflicts with the standalone package.
+databricks-connect==17.3.*
+mlflow>=2.15.0
+pandas>=2.1.0
+pyarrow>=14.0.0
+scipy>=1.11.0
+scikit-learn>=1.4.0
+pyyaml>=6.0.1
+pydantic>=2.7.0

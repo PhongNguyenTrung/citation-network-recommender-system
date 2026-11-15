@@ -11,19 +11,26 @@ from citation_network.graph.motif import VERDICT_INFLATION, MotifAnalyzer
 class PredatoryRingDetector:
     """Detects fraudulent reciprocal citation rings and anomalous PageRank inflations."""
 
-    def __init__(self, graph: Any, papers_df: DataFrame, pagerank_df: DataFrame):
+    def __init__(
+        self,
+        graph: Any,
+        papers_df: DataFrame,
+        pagerank_df: DataFrame,
+        citations_df: DataFrame | None = None,
+    ):
         self.graph = graph
         self.papers_df = papers_df
         self.pagerank_df = pagerank_df
+        self.citations_df = citations_df
 
     def detect_reciprocal_cycles(self) -> DataFrame:
         """Identify direct 2-cycles: paper A cites B and paper B cites A (rare in valid academic DAGs)."""
-        # GraphFrames motif finding: (a)-[e1]->(b); (b)-[e2]->(a)
-        cycles = self.graph.find("(a)-[e1]->(b); (b)-[e2]->(a)").filter("a.id < b.id")
-        return cycles.select(
-            F.col("a.id").alias("paper_a"),
-            F.col("b.id").alias("paper_b"),
+        analyzer = MotifAnalyzer(
+            graph=self.graph,
+            vertices_df=self.papers_df,
+            edges_df=self.citations_df,
         )
+        return analyzer.find_reciprocal_citations()
 
     def detect_pagerank_anomalies(self, anomaly_ratio_threshold: float = 3.0) -> DataFrame:
         """Flag papers whose citations bring far less PageRank than their count predicts.
@@ -31,7 +38,11 @@ class PredatoryRingDetector:
         Citations coming mostly from low-impact papers are the footprint of citation rings;
         the opposite case (high PageRank from few citations) is a hidden gem, not fraud.
         """
-        edges_df = self.graph.edges if hasattr(self.graph, "edges") else None
+        edges_df = (
+            self.citations_df
+            if self.citations_df is not None
+            else (self.graph.edges if hasattr(self.graph, "edges") else None)
+        )
         scored = MotifAnalyzer.detect_pagerank_anomalies(
             self.papers_df,
             self.pagerank_df,

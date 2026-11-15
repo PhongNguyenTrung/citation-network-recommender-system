@@ -90,7 +90,7 @@
 \renewcommand{\footrule}{\hbox to\headwidth{\color{bordergray}\leaders\hrule height \footrulewidth\hfill}}
 
 \fancyfoot[L]{\scriptsize\textcolor{darkgray!75}{\textbf{ĐẠI HỌC BÁCH KHOA -- ĐHQG-HCM} $\mid$ Khoa KH\&KT Máy tính $\mid$ \textbf{CO5135 Big Data}}}
-\fancyfoot[C]{\scriptsize\textcolor{primary}{\bfseries Trang \thepage~/~3}}
+\fancyfoot[C]{\scriptsize\textcolor{primary}{\bfseries Trang \thepage~/~4}}
 \fancyfoot[R]{\scriptsize\textcolor{darkgray!75}{Đề tài: \textbf{Citation Network Recommender System}}}
 
 \hyphenation{PageRank}
@@ -207,8 +207,8 @@
 
   \begin{contentbox}{1.5. Công nghệ sử dụng}
     \begin{itemize}
-      \item \textbf{Nền tảng xử lý:} Apache Spark 3.5 (PySpark).
-      \item \textbf{Thư viện:} Spark MLlib cho thuật toán ALS, GraphFrames cho các thuật toán đồ thị, Delta Lake để lưu trữ dữ liệu.
+      \item \textbf{Nền tảng xử lý:} Apache Spark 3.5 / 4.2 (PySpark).
+      \item \textbf{Thư viện:} Spark MLlib cho thuật toán ALS, các thuật toán đồ thị thuần PySpark DataFrame, Delta Lake để lưu trữ dữ liệu.
       \item \textbf{Môi trường thực nghiệm:} chế độ cục bộ cho phát triển và kiểm thử; Databricks Serverless cho tập dữ liệu đầy đủ.
     \end{itemize}
   \end{contentbox}
@@ -286,11 +286,11 @@
     \textit{Hướng xử lý:} sử dụng trích dẫn làm phản hồi ngầm, bổ sung bằng cấu trúc đồ thị.
   \end{contentbox}
   \begin{contentbox}{3.2. Khó khăn về tính toán phân tán}
-    \textbf{Hạn chế của môi trường Serverless.} Databricks Serverless không hỗ trợ lưu đệm và điểm kiểm tra.\\
-    \textit{Hướng xử lý:} ghi kết quả trung gian ra Parquet rồi đọc lại.
+    \textbf{Hạn chế của môi trường Serverless.} Databricks Serverless không hỗ trợ lưu đệm, điểm kiểm tra và thư viện GraphFrames.\\
+    \textit{Hướng xử lý:} cài đặt thuật toán đồ thị thuần DataFrame và ghi kết quả trung gian ra Delta Lake để cắt chuỗi phụ thuộc (\textit{lineage}).
 
-    \textbf{Thuật toán lặp.} Kế hoạch thực thi phình to qua các vòng lặp PageRank và Label Propagation.\\
-    \textit{Hướng xử lý:} định kỳ cắt chuỗi phụ thuộc (\textit{lineage}) của kế hoạch thực thi.
+    \textbf{Giới hạn 100 MB mô hình MLlib và luồng gRPC.} Ma trận nhân tử của $6{,}36$ triệu thực thể vượt trần 100 MB/mô hình trên Serverless, đồng thời \code{recommendForAllUsers} gây ngắt kết nối gRPC.\\
+    \textit{Hướng xử lý:} lọc lõi hoạt động ($\ge 35$ tương tác, giữ $\text{rank} = 12$ ở mức $38{,}6\text{ MB}$) và chấm điểm bằng tích vô hướng vector ẩn trên tập ứng viên đồ thị.
   \end{contentbox}
 
   \begin{contentbox}{3.3. Khó khăn trong diễn giải kết quả}
@@ -298,5 +298,55 @@
     \textit{Hướng xử lý:} đối sánh với mô hình ngẫu nhiên và với các bài báo cùng năm công bố.
   \end{contentbox}
 
+\newpage
+% ==============================================================================
+% SLIDE 4: KẾT QUẢ THỰC NGHIỆM VÀ ĐÁNH GIÁ
+% ==============================================================================
+\begin{slideheader}{4. Kết quả thực nghiệm và đánh giá}
+\end{slideheader}
+
+\begin{minipage}[t]{0.485\linewidth}\vspace{0pt}
+  \begin{contentbox}{4.1. Phân tích đồ thị trên toàn bộ DBLP V12}
+    Thực thi phân tán trên \textbf{4.894.081} đỉnh và \textbf{45.564.149} cạnh (Databricks Serverless):
+    \begin{itemize}
+      \item \textbf{Global PageRank (68,8 giây):} tương quan hạng Spearman với số lượt trích dẫn đạt $r_s = 0{,}8977$; các bài báo kinh điển đều nằm trong nhóm $0{,}01\%\text{--}0{,}03\%$ dẫn đầu của năm công bố.
+      \item \textbf{Phát hiện cộng đồng LPA (98,7 giây):} tìm được \textbf{547} cộng đồng lớn ($\ge 1.000$ bài) và \textbf{24.150} cặp khoảng trống nghiên cứu đối sánh với mô hình ngẫu nhiên bậc.
+      \item \textbf{Kiểm toán bất thường (17,2 giây):} phân loại \textbf{87.396} cặp trích dẫn hai chiều và tách ngưỡng $1\%$ theo từng năm công bố.
+    \end{itemize}
+  \end{contentbox}
+
+  \begin{contentbox}{4.2. Huấn luyện lọc cộng tác ALS}
+    \begin{itemize}
+      \item \textbf{Chia theo thời gian (mốc 2018):} \textbf{37,81 triệu} cạnh huấn luyện ($< 2018$) và \textbf{7,05 triệu} cạnh kiểm thử ($\ge 2018$).
+      \item \textbf{Ma trận lõi cộng tác ($\ge 35$ trích dẫn):} \textbf{42.230.238} cặp tương tác từ \textbf{430.930} tác giả và \textbf{373.213} bài báo; mô hình ($\text{rank} = 12$) nặng \textbf{38,6 MB} ($< 100\text{ MB}$ trần Serverless), hội tụ trong \textbf{108,5 giây}.
+    \end{itemize}
+  \end{contentbox}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.495\linewidth}\vspace{0pt}
+  \begin{contentbox}{4.3. Đánh giá xếp hạng lai (Ablation Study)}
+    Đo khả năng dự đoán trích dẫn mới ($\ge 2018$) ở $\text{Top-}10$ trên $150$ nhà nghiên cứu ($30.607$ cặp ứng viên):
+    \begin{center}
+    \footnotesize
+    \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X c r r r r@{}}
+      \toprule
+      \textbf{Cấu hình} & $(\alpha,\beta,\gamma)$ & \textbf{P@10} & \textbf{R@10} & \textbf{NDCG} & \textbf{HitRate} \\
+      \midrule
+      Chỉ dùng PPR & $(0{,}00;1{,}00;0{,}00)$ & 0,0473 & 0,0158 & 0,0508 & 30,0\% \\
+      Chỉ dùng ALS & $(1{,}00;0{,}00;0{,}00)$ & 0,1047 & 0,0349 & 0,1099 & 51,3\% \\
+      Kết hợp ALS + PPR & $(0{,}70;0{,}30;0{,}00)$ & 0,1267 & 0,0422 & 0,1237 & 57,3\% \\
+      \textbf{ALS + PPR + Recency} & $(0{,}65;0{,}25;0{,}10)$ & \textbf{0,1273} & \textbf{0,0424} & \textbf{0,1303} & \textbf{60,0\%} \\
+      \bottomrule
+    \end{tabularx}
+    \end{center}
+  \end{contentbox}
+
+  \begin{contentbox}{4.4. Nhận xét về chất lượng và phạm vi đánh giá}
+    \begin{itemize}
+      \item Mô hình lai cải thiện \textbf{$+21{,}6\%$ Precision@10} và \textbf{$+18{,}6\%$ NDCG@10} so với chỉ dùng ALS nhờ kết hợp độ tương đồng chủ đề vĩ mô (ALS) với lân cận trích dẫn 1-hop/2-hop (PPR).
+      \item Việc lọc lõi $\ge 35$ tương tác và lấy mẫu ứng viên tập trung đánh giá vùng dữ liệu ấm (\textit{warm-start}); với bài báo ít trích dẫn hoặc mới công bố (\textit{cold-start}), thành phần PPR và độ mới đảm nhiệm vai trò chính.
+    \end{itemize}
+  \end{contentbox}
+\end{minipage}
 
 \end{document}

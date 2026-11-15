@@ -145,11 +145,19 @@ class DataIngestionPipeline:
         """Load DataFrame from Parquet directory."""
         return self.spark.read.parquet(path)
 
-    def create_interactions_df(self, papers_df: DataFrame, citations_df: DataFrame) -> DataFrame:
+    def create_interactions_df(
+        self,
+        papers_df: DataFrame,
+        citations_df: DataFrame,
+        min_user_interactions: int = 1,
+        min_item_interactions: int = 1,
+    ) -> DataFrame:
         """Construct implicit feedback interaction matrix for MLlib ALS collaborative filtering.
 
         Derives user-item pairs (author_id -> cited_paper_id) where a citation acts as
         an implicit preference signal. Falls back to paper_src -> paper_dst if author metadata is missing.
+        Optionally filters out sparse users/items below ``min_user_interactions`` / ``min_item_interactions``
+        so the trained ALS model stays within Databricks Serverless memory limits (100 MB).
         Maps string identifiers into dense integer indices (`user_idx`, `item_idx`) required by Spark ALS.
         """
         # 1. Trích xuất tác giả từ papers_df nếu có
@@ -161,9 +169,12 @@ class DataIngestionPipeline:
             )
             .select(
                 F.col("src_paper"),
-                F.coalesce(F.col("author_struct.id"), F.col("author_struct.name")).alias("user_id"),
+                F.coalesce(
+                    F.col("author_struct.id"),
+                    F.lower(F.trim(F.col("author_struct.name"))),
+                ).alias("user_id"),
             )
-            .filter(F.col("user_id").isNotNull())
+            .filter(F.col("user_id").isNotNull() & (F.col("user_id") != ""))
         )
 
         has_authors = authors_exploded.limit(1).count() > 0
@@ -191,6 +202,24 @@ class DataIngestionPipeline:
                 .groupBy("user_id", "item_id")
                 .agg(F.lit(1.0).cast("float").alias("rating"))
             )
+
+        if min_user_interactions > 1:
+            active_users = (
+                raw_interactions.groupBy("user_id")
+                .agg(F.count("*").alias("u_cnt"))
+                .filter(F.col("u_cnt") >= min_user_interactions)
+                .select("user_id")
+            )
+            raw_interactions = raw_interactions.join(active_users, "user_id", "inner")
+
+        if min_item_interactions > 1:
+            active_items = (
+                raw_interactions.groupBy("item_id")
+                .agg(F.count("*").alias("i_cnt"))
+                .filter(F.col("i_cnt") >= min_item_interactions)
+                .select("item_id")
+            )
+            raw_interactions = raw_interactions.join(active_items, "item_id", "inner")
 
         # 2. Sinh dense integer indices cho ALS
         user_window = Window.orderBy("user_id")
