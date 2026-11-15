@@ -1,7 +1,10 @@
 """Streamlit web application for citation network recommender system.
 
 HPC Lab – CSE – HCMUT | Big Data Course (CO5135)
-An enterprise intelligence and recommender platform for academic citation networks.
+Supports:
+1. ⚡ Live Databricks Serverless (Delta Lake tables in `workspace.default` via DatabricksSession)
+2. 📦 AMiner DBLP V12 Snapshot (`data/sample/dblp_v12_snapshot.json` — instant offline fallback)
+3. 🧪 Synthetic Benchmark (`data/sample/sample_papers.json`)
 """
 
 import json
@@ -25,13 +28,288 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+TARGET_SCHEMA = "workspace.default"
+
 
 # ==============================================================================
-# Data loading & caching
+# Live Databricks Connect Session & Queries
+# ==============================================================================
+def _load_databricks_env() -> None:
+    """Loads `.databricks/.databricks.env` into os.environ if present."""
+    os.environ.setdefault("GRPC_VERBOSITY", "NONE")
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    env_candidates = [
+        os.path.join(repo_root, ".databricks", ".databricks.env"),
+        os.path.join(".databricks", ".databricks.env"),
+    ]
+    for env_path in env_candidates:
+        if os.path.exists(env_path):
+            with open(env_path, encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if line and "=" in line and not line.startswith("#"):
+                        k, v = line.split("=", 1)
+                        os.environ.setdefault(k, v)
+            break
+
+
+@st.cache_resource(show_spinner="Connecting to Databricks Serverless (Spark Connect)...")
+def get_live_spark_session() -> Any | None:
+    """Initializes and caches a live DatabricksSession connected to Serverless."""
+    try:
+        _load_databricks_env()
+        from databricks.connect import DatabricksSession
+
+        spark = DatabricksSession.builder.getOrCreate()
+        # Lightweight ping to verify connection
+        _ = spark.sql(f"SELECT 1 FROM {TARGET_SCHEMA}.papers LIMIT 1").collect()
+        return spark
+    except Exception:
+        return None
+
+
+@st.cache_data(ttl=600, show_spinner="Querying 4.89M papers on Databricks Serverless...")
+def live_search_dblp_papers(keyword: str = "", limit: int = 35) -> list[dict[str, Any]]:
+    """Queries `workspace.default.papers`, `citations`, and `global_pagerank` live on Databricks."""
+    spark = get_live_spark_session()
+    if spark is None:
+        return []
+    import pyspark.sql.functions as F
+
+    papers_df = spark.table(f"{TARGET_SCHEMA}.papers")
+    citations_df = spark.table(f"{TARGET_SCHEMA}.citations")
+    pr_df = spark.table(f"{TARGET_SCHEMA}.global_pagerank")
+
+    base_df = papers_df.join(pr_df, on="id", how="left")
+    kw = keyword.strip().lower()
+    if kw:
+        filtered = base_df.filter(
+            F.lower(F.col("title")).contains(kw) | F.lower(F.col("venue")).contains(kw)
+        )
+    else:
+        filtered = base_df.filter(
+            F.col("year").between(2005, 2021)
+            & F.col("venue").isNotNull()
+            & (F.col("venue") != "Unknown")
+            & (F.col("venue") != "")
+        )
+
+    top_rows = filtered.sort(F.col("global_pagerank").desc()).limit(limit).select("id").collect()
+    seed_ids = [str(r.id) for r in top_rows]
+    if not seed_ids:
+        return []
+
+    # Pull 1-hop cited references among these papers so the subgraph visualization has edges
+    nbr_rows = (
+        citations_df.filter(F.col("src").isin(seed_ids))
+        .groupBy("dst")
+        .agg(F.count("*").alias("cnt"))
+        .sort(F.col("cnt").desc())
+        .limit(20)
+        .collect()
+    )
+    all_ids = list(dict.fromkeys(seed_ids + [str(r.dst) for r in nbr_rows]))
+
+    edge_rows = (
+        citations_df.filter(F.col("src").isin(all_ids) & F.col("dst").isin(all_ids))
+        .select("src", "dst")
+        .collect()
+    )
+    refs_by_src: dict[str, list[str]] = {}
+    for er in edge_rows:
+        refs_by_src.setdefault(str(er.src), []).append(str(er.dst))
+
+    paper_rows = (
+        base_df.filter(F.col("id").isin(all_ids))
+        .select("id", "title", "venue", "year", "n_citation", "authors", "fos", "global_pagerank")
+        .collect()
+    )
+
+    results = []
+    for r in paper_rows:
+        authors = (
+            [{"id": str(a.id or ""), "name": str(a.name or "")} for a in (r.authors or [])[:6]]
+            if r.authors
+            else []
+        )
+        keywords = (
+            [
+                str(f.name)
+                for f in sorted(r.fos, key=lambda x: x.w or 0.0, reverse=True)[:6]
+                if f.name
+            ]
+            if r.fos
+            else []
+        )
+        results.append(
+            {
+                "id": str(r.id),
+                "title": str(r.title or "Untitled"),
+                "venue": str(r.venue or "Unknown"),
+                "year": int(r.year or 2015),
+                "n_citation": int(r.n_citation or 0),
+                "authors": authors,
+                "keywords": keywords,
+                "references": refs_by_src.get(str(r.id), []),
+                "global_pagerank": float(r.global_pagerank or 0.0),
+            }
+        )
+    results.sort(key=lambda x: x["global_pagerank"], reverse=True)
+    return results
+
+
+@st.cache_data(ttl=600, show_spinner="Scoring ALS + PPR candidates live on Databricks...")
+def live_recommend_for_author(author_id: str, top_k: int = 10) -> list[dict[str, Any]]:
+    """Computes live Hybrid (ALS dot-product + 1-hop/2-hop PPR + Recency) on Databricks."""
+    spark = get_live_spark_session()
+    if spark is None:
+        return []
+    import pyspark.sql.functions as F
+
+    uf_df = spark.table(f"{TARGET_SCHEMA}.als_user_factors").filter(
+        F.col("user_id") == str(author_id).strip()
+    )
+    if uf_df.limit(1).count() == 0:
+        return []
+
+    train_inter = spark.table(f"{TARGET_SCHEMA}.als_train_interactions").filter(
+        F.col("user_id") == str(author_id).strip()
+    )
+    seed_rows = train_inter.select("item_id").limit(100).collect()
+    seed_ids = [str(r.item_id) for r in seed_rows]
+    if not seed_ids:
+        return []
+
+    citations_df = spark.table(f"{TARGET_SCHEMA}.citations")
+    hop1_df = (
+        citations_df.filter(F.col("src").isin(seed_ids) & (~F.col("dst").isin(seed_ids)))
+        .groupBy(F.col("dst").alias("item_id"))
+        .agg((F.count("*") * F.lit(1.0)).alias("walk_weight"))
+    )
+    seed_refs = citations_df.filter(F.col("src").isin(seed_ids)).select(F.col("dst").alias("ref"))
+    hop2_df = (
+        citations_df.join(seed_refs, F.col("dst") == F.col("ref"), how="inner")
+        .filter(~F.col("src").isin(seed_ids))
+        .groupBy(F.col("src").alias("item_id"))
+        .agg((F.count("*") * F.lit(0.25)).alias("walk_weight"))
+    )
+    cand_df = (
+        hop1_df.unionAll(hop2_df)
+        .groupBy("item_id")
+        .agg(F.sum("walk_weight").alias("walk_weight"))
+        .sort(F.col("walk_weight").desc())
+        .limit(80)
+    )
+
+    if_df = spark.table(f"{TARGET_SCHEMA}.als_item_factors")
+    pr_df = spark.table(f"{TARGET_SCHEMA}.global_pagerank")
+    papers_df = spark.table(f"{TARGET_SCHEMA}.papers")
+
+    scored_df = (
+        cand_df.crossJoin(uf_df.select(F.col("features").alias("u_feat")))
+        .join(if_df.select("item_id", F.col("features").alias("i_feat")), on="item_id", how="left")
+        .join(pr_df.select(F.col("id").alias("item_id"), "global_pagerank"), on="item_id", how="left")
+        .join(
+            papers_df.select(
+                F.col("id").alias("item_id"), "title", "venue", "year", "n_citation"
+            ),
+            on="item_id",
+            how="inner",
+        )
+        .withColumn(
+            "als_raw",
+            F.when(
+                F.col("i_feat").isNotNull(),
+                F.expr(
+                    "aggregate(zip_with(u_feat, i_feat, (x, y) -> CAST(x AS DOUBLE) * CAST(y AS DOUBLE)), 0D, (acc, v) -> acc + v)"
+                ),
+            ).otherwise(F.lit(0.0)),
+        )
+        .withColumn(
+            "ppr_raw",
+            F.log1p(F.coalesce(F.col("walk_weight"), F.lit(0.0)))
+            + F.lit(0.10) * F.log1p(F.coalesce(F.col("global_pagerank"), F.lit(0.0)) * F.lit(1e6)),
+        )
+    )
+
+    rows = scored_df.collect()
+    if not rows:
+        return []
+
+    max_als = max((float(r.als_raw or 0.0) for r in rows), default=1.0)
+    min_als = min((float(r.als_raw or 0.0) for r in rows), default=0.0)
+    max_ppr = max((float(r.ppr_raw or 0.0) for r in rows), default=1.0)
+    min_ppr = min((float(r.ppr_raw or 0.0) for r in rows), default=0.0)
+
+    out = []
+    for r in rows:
+        als_norm = (float(r.als_raw or 0.0) - min_als) / max(max_als - min_als, 1e-9)
+        ppr_norm = (float(r.ppr_raw or 0.0) - min_ppr) / max(max_ppr - min_ppr, 1e-9)
+        yr = int(r.year or 2005)
+        rec_norm = max(0.0, min(1.0, (yr - 2000) / 18.0))
+        out.append(
+            {
+                "id": str(r.item_id),
+                "title": str(r.title or "Untitled"),
+                "venue": str(r.venue or "Unknown"),
+                "year": yr,
+                "n_citation": int(r.n_citation or 0),
+                "als_score": round(als_norm, 4),
+                "ppr_score": round(ppr_norm, 4),
+                "recency_score": round(rec_norm, 4),
+            }
+        )
+    return out[: max(top_k, 15)]
+
+
+@st.cache_data(ttl=600, show_spinner="Querying `pagerank_anomalies` live on Databricks...")
+def live_fetch_anomalies(limit_each: int = 8) -> list[dict[str, Any]]:
+    """Fetches top Hidden Gems and Citation Inflation Suspects directly from Databricks."""
+    spark = get_live_spark_session()
+    if spark is None:
+        return []
+    import pyspark.sql.functions as F
+
+    anom_df = spark.table(f"{TARGET_SCHEMA}.pagerank_anomalies")
+    suspects = (
+        anom_df.filter(F.col("verdict").contains("Inflation Suspect") & (F.col("year") >= 2005))
+        .sort(F.col("anomaly_ratio").asc())
+        .limit(limit_each)
+        .collect()
+    )
+    gems = (
+        anom_df.filter(F.col("verdict").contains("Hidden Gem"))
+        .sort(F.col("anomaly_ratio").desc())
+        .limit(limit_each)
+        .collect()
+    )
+    rows = []
+    for r in list(suspects) + list(gems):
+        d = r.asDict()
+        cites_val = (
+            d.get("citations") if d.get("citations") is not None else d.get("in_citations", 0)
+        )
+        rows.append(
+            {
+                "Paper ID": str(d.get("id", "")),
+                "Title": str(d.get("title", "")),
+                "Venue": str(d.get("venue") or "Unknown"),
+                "Year": int(d.get("year") or 0),
+                "Citations": int(cites_val or 0),
+                "Observed PageRank": float(d.get("global_pagerank") or 0.0),
+                "Anomaly Ratio": f"{float(d.get('anomaly_ratio') or 0.0):.2f}x",
+                "Verdict": str(d.get("verdict", "")),
+            }
+        )
+    return rows
+
+
+# ==============================================================================
+# Local Snapshot & Sample Loaders
 # ==============================================================================
 @st.cache_data
 def load_dblp_snapshot() -> dict[str, Any] | None:
-    """Loads the exported real AMiner DBLP V12 snapshot from Databricks Serverless."""
+    """Loads the exported real AMiner DBLP V12 snapshot from repository."""
     candidates = [
         os.path.join(os.path.dirname(__file__), "..", "data", "sample", "dblp_v12_snapshot.json"),
         os.path.join("data", "sample", "dblp_v12_snapshot.json"),
@@ -69,28 +347,64 @@ with st.sidebar:
         st.badge("Apache Spark 4.2", icon=":material/bolt:", color="blue")
         st.badge("Delta Lake + MLlib", icon=":material/hub:", color="purple")
 
-    dataset_options = (
-        ["AMiner DBLP V12 (Databricks 4.89M)", "Synthetic Benchmark (Sample)"]
-        if dblp_snapshot
-        else ["Synthetic Benchmark (Sample)"]
-    )
+    dataset_options = [
+        "⚡ Live Databricks Serverless (workspace.default)",
+        "📦 AMiner DBLP V12 Snapshot (Instant)",
+        "🧪 Synthetic Benchmark (Sample)",
+    ]
     selected_dataset = st.selectbox(
-        "Active dataset source",
+        "Active data mode",
         options=dataset_options,
-        index=0,
-        help="Switch between the real AMiner DBLP V12 analytics snapshot (computed on Databricks Serverless) and the synthetic local benchmark.",
+        index=1 if dblp_snapshot else 0,
+        help=(
+            "• Live Databricks Serverless: queries `workspace.default.*` Delta tables directly via Spark Connect.\n"
+            "• AMiner DBLP V12 Snapshot: instant cached snapshot from Databricks Serverless.\n"
+            "• Synthetic Benchmark: small local fixture."
+        ),
     )
-    use_real_dblp = selected_dataset.startswith("AMiner DBLP V12") and dblp_snapshot is not None
+
+    is_live_mode = selected_dataset.startswith("⚡ Live Databricks")
+    use_real_dblp = is_live_mode or selected_dataset.startswith("📦 AMiner DBLP")
+
+    live_keyword = ""
+    if is_live_mode:
+        live_spark = get_live_spark_session()
+        if live_spark is not None:
+            st.success("Connected to Databricks Serverless (`workspace.default`)", icon="⚡")
+            live_keyword = st.text_input(
+                "🔍 Live search across 4.89M papers (title/venue)",
+                value="",
+                placeholder="e.g. transformer, graph, database, security...",
+                help="Queries `workspace.default.papers` and `citations` live on Databricks Serverless.",
+            )
+            live_papers = live_search_dblp_papers(live_keyword, limit=35)
+            papers_data = (
+                live_papers
+                if live_papers
+                else (dblp_snapshot["papers"] if dblp_snapshot else sample_papers_data)
+            )
+        else:
+            st.warning(
+                "Databricks Serverless session unavailable — automatically falling back to DBLP V12 Snapshot.",
+                icon="⚠️",
+            )
+            is_live_mode = False
+            papers_data = dblp_snapshot["papers"] if dblp_snapshot else sample_papers_data
+    elif use_real_dblp and dblp_snapshot is not None:
+        papers_data = dblp_snapshot["papers"]
+    else:
+        papers_data = sample_papers_data
 
     if use_real_dblp and dblp_snapshot is not None:
-        papers_data = dblp_snapshot["papers"]
         cstats = dblp_snapshot["corpus_stats"]
         corpus_papers_count = cstats["total_papers"]
         corpus_edges_count = cstats["total_edges"]
         corpus_density_str = f"{cstats['density']:.2e}"
-        st.caption("Engine: **Databricks Serverless (DBLP V12)** | HPC Lab – HCMUT")
+        engine_label = (
+            "Live Databricks Serverless" if is_live_mode else "Databricks Snapshot (DBLP V12)"
+        )
+        st.caption(f"Engine: **{engine_label}** | HPC Lab – HCMUT")
     else:
-        papers_data = sample_papers_data
         corpus_papers_count = len(papers_data)
         corpus_edges_count = sum(len(p.get("references", [])) for p in papers_data)
         corpus_density_str = (
@@ -110,7 +424,7 @@ with st.sidebar:
             st.metric("Citation edges", f"{corpus_edges_count:,}")
         if use_real_dblp and dblp_snapshot is not None:
             st.caption(
-                f"Interactive subgraph loaded: **{len(papers_data)}** papers, "
+                f"Active working subgraph: **{len(papers_data)}** papers, "
                 f"**{subgraph_edges}** links · Spearman $r_s = {dblp_snapshot['corpus_stats']['spearman_r']}$"
             )
 
@@ -335,10 +649,42 @@ with tab1:
         "graph proximity and temporal recency to address cold-start and over-specialization."
     )
 
+    if is_live_mode:
+        with st.container(border=True):
+            st.subheader(
+                "⚡ Live Author Hybrid Recommendation (`workspace.default.als_user_factors`)",
+                anchor=False,
+            )
+            col_au1, col_au2 = st.columns([3, 1])
+            with col_au1:
+                live_author_id = st.text_input(
+                    "Enter DBLP Author ID (from 430,930 active researchers in `als_user_factors`)",
+                    value="2166068704",
+                    help="Queries `als_user_factors`, `als_item_factors`, `als_train_interactions`, and `citations` live on Databricks Serverless.",
+                )
+            with col_au2:
+                run_live_author = st.button(
+                    "Compute Live Hybrid Top-10", type="primary", width="stretch"
+                )
+            if run_live_author and live_author_id.strip():
+                live_recs = live_recommend_for_author(live_author_id.strip(), top_k=10)
+                if live_recs:
+                    for item in live_recs:
+                        item["Hybrid Score"] = round(
+                            w_alpha * item["als_score"]
+                            + w_beta * item["ppr_score"]
+                            + w_gamma * item["recency_score"],
+                            4,
+                        )
+                    live_df = pd.DataFrame(live_recs).sort_values("Hybrid Score", ascending=False)
+                    st.dataframe(live_df, hide_index=True, width="stretch")
+                else:
+                    st.warning(f"No active ALS factors found for Author ID `{live_author_id}`.")
+
     if use_real_dblp and dblp_snapshot is not None:
         with st.expander(
             "🏆 Real DBLP V12 Case Study: Researcher #2166068704 (7 / 10 Ground-Truth Hits ≥ 2018)",
-            expanded=True,
+            expanded=not is_live_mode,
         ):
             cs = dblp_snapshot["case_study_researcher"]
             st.markdown(
@@ -761,7 +1107,11 @@ with tab4:
                 f"{cs['suspicious_author_pairs']:,}",
                 border=True,
             )
-        anomaly_data = dblp_snapshot["anomalies"]
+        if is_live_mode:
+            live_anom = live_fetch_anomalies(limit_each=8)
+            anomaly_data = live_anom if live_anom else dblp_snapshot["anomalies"]
+        else:
+            anomaly_data = dblp_snapshot["anomalies"]
     else:
         anomaly_data = [
             {
@@ -786,7 +1136,9 @@ with tab4:
             },
         ]
 
-    st.subheader("Cohort-normalized PageRank anomaly audit (1% tails per publication year)", anchor=False)
+    st.subheader(
+        "Cohort-normalized PageRank anomaly audit (1% tails per publication year)", anchor=False
+    )
     st.dataframe(
         pd.DataFrame(anomaly_data),
         column_config={
@@ -831,7 +1183,11 @@ with tab5:
         venue_match = []
         for v, cnt in venue_counts.items():
             sim_score = min(1.0, 0.45 + (cnt / len(manuscript_refs)) * 0.55)
-            prestige = 0.94 if any(k in v for k in ("IEEE", "ACM", "Systems", "Neural", "Vision")) else 0.82
+            prestige = (
+                0.94
+                if any(k in v for k in ("IEEE", "ACM", "Systems", "Neural", "Vision"))
+                else 0.82
+            )
             overall_score = round(0.55 * sim_score + 0.45 * prestige, 3)
 
             venue_match.append(

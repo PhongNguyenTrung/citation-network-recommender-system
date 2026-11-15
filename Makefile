@@ -57,7 +57,11 @@ test-fast:
 	pytest tests/ -o addopts=""
 
 run-demo:
-	streamlit run streamlit_app/app.py
+	@if [ -x .venv/bin/streamlit ]; then \
+		.venv/bin/streamlit run streamlit_app/app.py; \
+	else \
+		streamlit run streamlit_app/app.py; \
+	fi
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +
