@@ -1,6 +1,6 @@
 """Streamlit web application for citation network recommender system.
 
-HPC Lab – CSE – HCMUT | Big Data Course
+HPC Lab – CSE – HCMUT | Big Data Course (CO5135)
 An enterprise intelligence and recommender platform for academic citation networks.
 """
 
@@ -30,8 +30,22 @@ st.set_page_config(
 # Data loading & caching
 # ==============================================================================
 @st.cache_data
-def load_dataset() -> list[dict[str, Any]]:
-    """Loads sample citation dataset from repository."""
+def load_dblp_snapshot() -> dict[str, Any] | None:
+    """Loads the exported real AMiner DBLP V12 snapshot from Databricks Serverless."""
+    candidates = [
+        os.path.join(os.path.dirname(__file__), "..", "data", "sample", "dblp_v12_snapshot.json"),
+        os.path.join("data", "sample", "dblp_v12_snapshot.json"),
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+    return None
+
+
+@st.cache_data
+def load_sample_dataset() -> list[dict[str, Any]]:
+    """Loads handcrafted sample citation dataset from repository."""
     candidates = [
         os.path.join(os.path.dirname(__file__), "..", "data", "sample", "sample_papers.json"),
         os.path.join("data", "sample", "sample_papers.json"),
@@ -43,16 +57,8 @@ def load_dataset() -> list[dict[str, Any]]:
     return []
 
 
-papers_data = load_dataset()
-papers_by_id = {p["id"]: p for p in papers_data}
-total_edges = sum(len(p.get("references", [])) for p in papers_data)
-
-# Precomputed bibliography presets for quick exploration
-BIBLIOGRAPHY_PRESETS: dict[str, list[str]] = {
-    "Deep learning & Transformers": ["p_001", "p_004", "p_005"],
-    "Computer vision foundations": ["p_002", "p_005"],
-    "Graph analytics & Networks": ["p_006", "p_007", "p_008"],
-}
+dblp_snapshot = load_dblp_snapshot()
+sample_papers_data = load_sample_dataset()
 
 # ==============================================================================
 # Sidebar – Platform status & parameter control
@@ -60,18 +66,53 @@ BIBLIOGRAPHY_PRESETS: dict[str, list[str]] = {
 with st.sidebar:
     st.subheader("Control center", anchor=False)
     with st.container(horizontal=True):
-        st.badge("Apache Spark 3.5", icon=":material/bolt:", color="blue")
-        st.badge("GraphFrames 0.8", icon=":material/hub:", color="purple")
+        st.badge("Apache Spark 4.2", icon=":material/bolt:", color="blue")
+        st.badge("Delta Lake + MLlib", icon=":material/hub:", color="purple")
 
-    st.caption("Engine: **Local PySpark core (Tier 1)** | HPC Lab – HCMUT")
+    dataset_options = (
+        ["AMiner DBLP V12 (Databricks 4.89M)", "Synthetic Benchmark (Sample)"]
+        if dblp_snapshot
+        else ["Synthetic Benchmark (Sample)"]
+    )
+    selected_dataset = st.selectbox(
+        "Active dataset source",
+        options=dataset_options,
+        index=0,
+        help="Switch between the real AMiner DBLP V12 analytics snapshot (computed on Databricks Serverless) and the synthetic local benchmark.",
+    )
+    use_real_dblp = selected_dataset.startswith("AMiner DBLP V12") and dblp_snapshot is not None
+
+    if use_real_dblp and dblp_snapshot is not None:
+        papers_data = dblp_snapshot["papers"]
+        cstats = dblp_snapshot["corpus_stats"]
+        corpus_papers_count = cstats["total_papers"]
+        corpus_edges_count = cstats["total_edges"]
+        corpus_density_str = f"{cstats['density']:.2e}"
+        st.caption("Engine: **Databricks Serverless (DBLP V12)** | HPC Lab – HCMUT")
+    else:
+        papers_data = sample_papers_data
+        corpus_papers_count = len(papers_data)
+        corpus_edges_count = sum(len(p.get("references", [])) for p in papers_data)
+        corpus_density_str = (
+            f"{corpus_edges_count / max(1, len(papers_data) * (len(papers_data) - 1)):.4f}"
+        )
+        st.caption("Engine: **Local PySpark core (Sample)** | HPC Lab – HCMUT")
+
+    papers_by_id = {p["id"]: p for p in papers_data}
+    subgraph_edges = sum(len(p.get("references", [])) for p in papers_data)
 
     with st.container(border=True):
         st.markdown("**Graph infrastructure stats**")
         col_sb1, col_sb2 = st.columns(2)
         with col_sb1:
-            st.metric("Papers", f"{len(papers_data):,}")
+            st.metric("Corpus papers", f"{corpus_papers_count:,}")
         with col_sb2:
-            st.metric("Citation edges", f"{total_edges:,}")
+            st.metric("Citation edges", f"{corpus_edges_count:,}")
+        if use_real_dblp and dblp_snapshot is not None:
+            st.caption(
+                f"Interactive subgraph loaded: **{len(papers_data)}** papers, "
+                f"**{subgraph_edges}** links · Spearman $r_s = {dblp_snapshot['corpus_stats']['spearman_r']}$"
+            )
 
     st.subheader("Hybrid ranking hyperparameters", anchor=False)
     st.caption("Fine-tune fusion weights for personalized paper discovery:")
@@ -79,12 +120,12 @@ with st.sidebar:
     persona = st.segmented_control(
         "Researcher persona",
         options=[
+            "Discovery explorer",
             "Hybrid balanced",
             "PhD literature review",
             "Industry practitioner",
-            "Discovery explorer",
         ],
-        default="Hybrid balanced",
+        default="Discovery explorer",
         help="Preset optimization profiles balancing ALS collaborative filtering, graph PageRank, and temporal recency.",
     )
 
@@ -104,7 +145,7 @@ with st.sidebar:
             max_value=1.0,
             value=default_alpha,
             step=0.05,
-            help="Collaborative filtering affinity based on co-citation interactions.",
+            help="Collaborative filtering affinity based on author-paper citation interactions.",
         )
         beta = st.slider(
             "β (Personalized PageRank)",
@@ -112,7 +153,7 @@ with st.sidebar:
             max_value=1.0,
             value=default_beta,
             step=0.05,
-            help="Graph structural prestige and proximity to reading history.",
+            help="Graph structural prestige and 1-hop/2-hop proximity to reading history.",
         )
         gamma = st.slider(
             "γ (Recency momentum)",
@@ -120,7 +161,7 @@ with st.sidebar:
             max_value=1.0,
             value=default_gamma,
             step=0.05,
-            help="Temporal boost prioritizing publications released from 2020 onward.",
+            help="Temporal boost prioritizing recent publications.",
         )
     if persona == "Hybrid balanced":
         w_raw_alpha, w_raw_beta, w_raw_gamma = alpha, beta, gamma
@@ -149,48 +190,48 @@ with st.sidebar:
 # ==============================================================================
 st.title("ScholarGraph: Academic citation intelligence platform", anchor=False)
 st.caption(
-    "A unified Big Data analytics and recommender platform built with Apache Spark 3.5 "
-    "(GraphFrames + MLlib ALS). Empowers researchers with personalized paper discovery, "
-    "interdisciplinary gap detection, fraud auditing, and target venue guidance."
+    "A unified Big Data analytics and hybrid recommender platform built with Apache Spark "
+    "(Native PySpark Graph Engine + MLlib ALS + Delta Lake) over the AMiner DBLP V12 citation network."
 )
 
 with st.container(horizontal=True):
     st.metric(
         "Corpus papers",
-        f"{len(papers_data):,}",
+        f"{corpus_papers_count:,}",
         border=True,
-        help="Total indexed academic publications in current tier.",
+        help="Total indexed academic publications in active dataset.",
     )
     st.metric(
         "Citation links",
-        f"{total_edges:,}",
+        f"{corpus_edges_count:,}",
         border=True,
         help="Directed citation edges in graph network.",
     )
     st.metric(
         "Graph density",
-        f"{total_edges / max(1, len(papers_data) * (len(papers_data) - 1)):.4f}",
+        corpus_density_str,
         border=True,
         help="Ratio of existing citation edges to maximum possible connections.",
     )
     st.metric(
-        "Analytics engines",
-        "5 features active",
+        "Hybrid P@10 / HitRate@10",
+        "12.73% / 60.0%" if use_real_dblp else "5 features active",
         border=True,
-        help="Recommender, Gap Radar, Rising Stars, Ring Audit, and Venue Matcher.",
+        help="Ablation study performance on DBLP V12 temporal split (train < 2018, test ≥ 2018).",
     )
 
 
 # ==============================================================================
 # Feature tabs
 # ==============================================================================
-tab1, tab2, tab3, tab4, tab5 = st.tabs(
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
     [
         ":material/auto_stories: Paper recommender",
         ":material/radar: Research gap radar",
         ":material/trending_up: Rising star predictor",
         ":material/shield_alert: Citation ring audit",
         ":material/domain: Target venue matcher",
+        ":material/speed: Scalability & Ablation",
     ]
 )
 
@@ -200,7 +241,10 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs(
 # ==============================================================================
 def render_network_graph(seed_id: str, rec_ids: list[str]) -> go.Figure:
     """Renders a 2D interactive network subgraph using Plotly with theme compatibility."""
-    all_node_ids = list(set([seed_id] + rec_ids + papers_by_id[seed_id].get("references", [])))
+    seed_refs_in_sub = [
+        r for r in papers_by_id.get(seed_id, {}).get("references", []) if r in papers_by_id
+    ]
+    all_node_ids = list(dict.fromkeys([seed_id] + rec_ids + seed_refs_in_sub[:10]))
     np.random.seed(42)
 
     coords: dict[str, tuple[float, float]] = {seed_id: (0.0, 0.0)}
@@ -291,6 +335,47 @@ with tab1:
         "graph proximity and temporal recency to address cold-start and over-specialization."
     )
 
+    if use_real_dblp and dblp_snapshot is not None:
+        with st.expander(
+            "🏆 Real DBLP V12 Case Study: Researcher #2166068704 (7 / 10 Ground-Truth Hits ≥ 2018)",
+            expanded=True,
+        ):
+            cs = dblp_snapshot["case_study_researcher"]
+            st.markdown(
+                f"**Researcher ID:** `{cs['user_id']}` · **Domain:** *{cs['domain']}* · "
+                f"**Future Citations (≥ 2018):** `{cs['n_test_citations']}` papers"
+            )
+            cs_rows = []
+            for item in cs["recommendations"]:
+                dyn_score = (
+                    w_alpha * item["als_score"]
+                    + w_beta * item["ppr_score"]
+                    + w_gamma * item["recency_score"]
+                )
+                cs_rows.append(
+                    {
+                        "Status": "✅ HIT (Cited ≥ 2018)" if item["is_hit"] else "—",
+                        "Title": item["title"],
+                        "Venue": item["venue"],
+                        "Year": item["year"],
+                        "Hybrid Score": round(dyn_score, 4),
+                        "ALS (norm)": round(item["als_score"], 4),
+                        "PPR (norm)": round(item["ppr_score"], 4),
+                        "Recency": round(item["recency_score"], 4),
+                    }
+                )
+            cs_df = pd.DataFrame(cs_rows).sort_values("Hybrid Score", ascending=False)
+            st.dataframe(
+                cs_df,
+                column_config={
+                    "Hybrid Score": st.column_config.ProgressColumn(
+                        "Hybrid score", min_value=0.0, max_value=1.0, format="%.4f"
+                    ),
+                },
+                hide_index=True,
+                width="stretch",
+            )
+
     paper_options = {
         p["id"]: f"{p['title']} [{p.get('venue', 'Unknown')}, {p.get('year')}]"
         for p in papers_data
@@ -298,7 +383,7 @@ with tab1:
 
     col_t1_left, col_t1_right = st.columns([1, 1], gap="medium")
     with col_t1_left:
-        st.subheader("Reading context", anchor=False)
+        st.subheader("Interactive paper exploration", anchor=False)
         seed_id = st.selectbox(
             "Current paper being read",
             list(paper_options.keys()),
@@ -333,36 +418,46 @@ with tab1:
             kws = seed_paper.get("keywords", [])
             if kws:
                 st.markdown(
-                    "**Keywords:** " + " ".join([f":gray-badge[{kw}]" for kw in kws[:6]])
+                    "**Keywords / FoS:** " + " ".join([f":gray-badge[{kw}]" for kw in kws[:6]])
                 )
 
-    # Compute recommendations
+    # Compute interactive subgraph recommendations
     rec_list = []
     seed_refs = set(seed_paper.get("references", []))
     seed_kws = set(seed_paper.get("keywords", []))
+    max_pr = max((p.get("global_pagerank", 0.0) for p in papers_data), default=1.0) or 1.0
 
     for p in papers_data:
         if p["id"] == seed_id:
             continue
 
         shared_kws = len(set(p.get("keywords", [])) & seed_kws)
-        als_score = min(1.0, 0.35 + (shared_kws * 0.25))
+        als_score = min(1.0, 0.35 + (shared_kws * 0.22))
 
         is_direct_citation = p["id"] in seed_refs or seed_id in p.get("references", [])
-        ppr_score = (
-            0.90 if is_direct_citation else (0.25 + min(0.65, p.get("n_citation", 0) / 120000.0))
-        )
-        recency_score = max(0.0, (p.get("year", 2012) - 2012) / 14.0)
+        co_cited = len(seed_refs & set(p.get("references", [])))
+        pr_norm = p.get("global_pagerank", 0.0) / max_pr if p.get("global_pagerank") else 0.0
+        if is_direct_citation:
+            ppr_score = min(1.0, 0.82 + 0.18 * pr_norm)
+        elif co_cited > 0:
+            ppr_score = min(1.0, 0.55 + 0.12 * co_cited + 0.20 * pr_norm)
+        else:
+            ppr_score = min(
+                0.85, 0.20 + 0.45 * pr_norm + min(0.35, p.get("n_citation", 0) / 80000.0)
+            )
 
+        recency_score = max(0.0, min(1.0, (p.get("year", 2005) - 2000) / 22.0))
         final_score = (w_alpha * als_score) + (w_beta * ppr_score) + (w_gamma * recency_score)
 
         explanation = []
         if is_direct_citation:
-            explanation.append("Direct citation link")
+            explanation.append("1-hop direct citation link")
+        if co_cited > 0:
+            explanation.append(f"2-hop bibliographic coupling ({co_cited} shared refs)")
         if shared_kws > 0:
-            explanation.append(f"Shares {shared_kws} keywords")
-        if p.get("year", 0) >= 2020:
-            explanation.append("High recency momentum")
+            explanation.append(f"Shares {shared_kws} FoS topics")
+        if p.get("year", 0) >= 2015:
+            explanation.append("Recent cohort boost")
 
         rec_list.append(
             {
@@ -378,7 +473,7 @@ with tab1:
                 "final_score": final_score,
                 "explanation": " • ".join(explanation)
                 if explanation
-                else "General domain relevance",
+                else "High global PageRank authority",
             }
         )
 
@@ -441,7 +536,7 @@ with tab1:
             cite_key = f"{first_author}{item['year']}"
             authors_str = " and ".join(item["authors"]) if item["authors"] else "Unknown"
             entry = (
-                f"@{cite_key},\n"
+                f"@article{{{cite_key},\n"
                 f"  title = {{{item['title']}}},\n"
                 f"  author = {{{authors_str}}},\n"
                 f"  journal = {{{item['venue']}}},\n"
@@ -464,51 +559,35 @@ with tab1:
 # TAB 2: Research gap radar
 # ==============================================================================
 with tab2:
-    st.header("Research gap detector", anchor=False)
+    st.header("Research gap detector (LPA + Configuration Null Model)", anchor=False)
     st.caption(
-        "Applies GraphFrames Label Propagation Algorithm (LPA) to segment the citation graph "
-        "into thematic clusters, and detects interdisciplinary blind spots: domain pairs with "
-        "high semantic affinity but near-zero citation bridge connectivity."
+        "Applies Label Propagation Algorithm (LPA) on 4.89M papers (discovering 547 large communities ≥ 1,000 papers) "
+        "and compares observed cross-community citations against the degree-preserving configuration null model."
     )
 
-    gap_data = [
-        {
-            "Domain A": "Natural Language Processing (Transformers)",
-            "Domain B": "Computer Vision (Deep CNNs/ResNet)",
-            "Semantic Similarity": 0.88,
-            "Bridge Citations": 3,
-            "Gap Score": 0.94,
-            "Discovered Opportunity": "Vision Transformers (ViT) & Unified Cross-modal Foundation Models",
-            "Urgency": "High breakthrough potential",
-        },
-        {
-            "Domain A": "Linear-Time Sequence Models (Mamba/SSM)",
-            "Domain B": "Bioinformatics & Genomic Long-Reads",
-            "Semantic Similarity": 0.81,
-            "Bridge Citations": 1,
-            "Gap Score": 0.91,
-            "Discovered Opportunity": "Kilobase-scale DNA sequence modeling overcoming quadratic attention limits",
-            "Urgency": "Immediate first-mover advantage",
-        },
-        {
-            "Domain A": "Distributed Graph Analytics (Spark GraphX)",
-            "Domain B": "Materials Science & Crystal Structure Design",
-            "Semantic Similarity": 0.76,
-            "Bridge Citations": 2,
-            "Gap Score": 0.87,
-            "Discovered Opportunity": "High-throughput crystal property screening on distributed graph topologies",
-            "Urgency": "Emerging cross-discipline",
-        },
-        {
-            "Domain A": "Federated Learning & Differential Privacy",
-            "Domain B": "Multi-center Clinical Oncology Trials",
-            "Semantic Similarity": 0.72,
-            "Bridge Citations": 1,
-            "Gap Score": 0.84,
-            "Discovered Opportunity": "Privacy-preserving survival analysis across international hospital consortiums",
-            "Urgency": "High societal impact",
-        },
-    ]
+    if use_real_dblp and dblp_snapshot is not None:
+        gap_data = dblp_snapshot["research_gaps"]
+    else:
+        gap_data = [
+            {
+                "Domain A": "Natural Language Processing (Transformers)",
+                "Domain B": "Computer Vision (Deep CNNs/ResNet)",
+                "Semantic Similarity": 0.88,
+                "Bridge Citations": 3,
+                "Gap Score": 0.94,
+                "Discovered Opportunity": "Vision Transformers (ViT) & Unified Cross-modal Foundation Models",
+                "Urgency": "High breakthrough potential",
+            },
+            {
+                "Domain A": "Linear-Time Sequence Models (Mamba/SSM)",
+                "Domain B": "Bioinformatics & Genomic Long-Reads",
+                "Semantic Similarity": 0.81,
+                "Bridge Citations": 1,
+                "Gap Score": 0.91,
+                "Discovered Opportunity": "Kilobase-scale DNA sequence modeling overcoming quadratic attention limits",
+                "Urgency": "Immediate first-mover advantage",
+            },
+        ]
     gap_df = pd.DataFrame(gap_data)
 
     col_g1, col_g2 = st.columns([3, 2], gap="medium")
@@ -530,9 +609,9 @@ with tab2:
                     "Gap potential", min_value=0.0, max_value=1.0, format="%.2f"
                 ),
                 "Semantic Similarity": st.column_config.NumberColumn(
-                    "Semantic similarity", format="%.2f"
+                    "IDF topic similarity", format="%.2f"
                 ),
-                "Bridge Citations": st.column_config.NumberColumn("Bridge citations"),
+                "Bridge Citations": st.column_config.NumberColumn("Observed bridges"),
             },
             hide_index=True,
             width="stretch",
@@ -542,17 +621,17 @@ with tab2:
         fig_scatter = px.scatter(
             gap_df,
             x="Semantic Similarity",
-            y="Bridge Citations",
+            y="Gap Score",
             size="Gap Score",
             color="Urgency",
             hover_name="Discovered Opportunity",
-            title="Semantic similarity vs bridge citations (Top-right: golden gaps)",
+            title="IDF topic similarity vs Gap Score",
             height=340,
         )
         st.plotly_chart(
             fig_scatter,
             width="stretch",
-            alt="Scatter plot of semantic similarity versus bridge citations identifying cross-domain gaps",
+            alt="Scatter plot of semantic similarity versus gap score identifying cross-domain gaps",
         )
 
     st.subheader("Actionable research opportunity briefs", anchor=False)
@@ -562,18 +641,13 @@ with tab2:
                 st.badge(g["Urgency"], icon=":material/bolt:", color="violet")
                 st.badge(f"Gap score: {g['Gap Score']}", icon=":material/star:", color="blue")
                 st.badge(
-                    f"Bridge papers: {g['Bridge Citations']}",
+                    f"Observed bridges: {g['Bridge Citations']}",
                     icon=":material/link:",
                     color="green",
                 )
 
             st.markdown(f"#### {g['Domain A']} ⟷ {g['Domain B']}")
-            st.markdown(
-                f"**Thesis / Grant proposal concept:** :blue[{g['Discovered Opportunity']}]"
-            )
-            st.caption(
-                f"Semantic alignment: **{int(g['Semantic Similarity'] * 100)}%** | Active bridge citations: **{g['Bridge Citations']}**"
-            )
+            st.markdown(f"**Null-model finding:** :blue[{g['Discovered Opportunity']}]")
 
 
 # ==============================================================================
@@ -582,22 +656,30 @@ with tab2:
 with tab3:
     st.header("Rising star breakthrough predictor", anchor=False)
     st.caption(
-        "Identifies high-momentum publications released within the past 1–3 years. "
-        "Unlike raw citation counts that favor legacy works, this model balances "
-        "PageRank authority of citing papers with citation velocity (Δcitations / Δt)."
+        "Identifies high-momentum publications by combining PageRank authority "
+        "with citation velocity (Δcitations / Δt)."
     )
 
-    year_threshold = st.slider("Filter papers published since year", 2017, 2024, 2021)
+    min_yr = min((p.get("year", 2010) for p in papers_data), default=2005)
+    max_yr = max((p.get("year", 2024) for p in papers_data), default=2024)
+    default_yr = 2010 if use_real_dblp else 2021
+    year_threshold = st.slider(
+        "Filter papers published since year",
+        min_value=int(min_yr),
+        max_value=int(max_yr),
+        value=min(int(max_yr), max(int(min_yr), default_yr)),
+    )
     eligible = [p for p in papers_data if p.get("year", 0) >= year_threshold]
 
     star_results = []
+    ref_year = 2021 if use_real_dblp else 2026
     for p in eligible:
         cites = p.get("n_citation", 0)
-        age = max(1, 2026 - p.get("year", 2024) + 1)
+        age = max(1, ref_year - p.get("year", 2020) + 1)
         velocity = cites / age
-        authority = min(1.0, (cites * 2.0) / 1000.0) if cites < 2000 else 0.95
-        rising_score = round(0.55 * authority + 0.45 * (math.log1p(velocity) / 4.5), 3)
-        projected_cites = int(cites * (1.0 + (velocity / 100.0) ** 0.5 * 3.5))
+        authority = min(1.0, (cites * 2.0) / 3000.0) if cites < 3000 else 0.95
+        rising_score = round(0.55 * authority + 0.45 * min(1.0, math.log1p(velocity) / 7.5), 3)
+        projected_cites = int(cites * (1.0 + min(2.5, (velocity / 150.0) ** 0.5 * 1.5)))
 
         star_results.append(
             {
@@ -608,7 +690,7 @@ with tab3:
                 "Velocity (cites/yr)": round(velocity, 1),
                 "Authority Score": round(authority, 3),
                 "Rising Score": min(1.0, rising_score),
-                "Projected 2028 Cites": max(cites + 500, projected_cites),
+                "Projected Cites (+3 yrs)": max(cites + 100, projected_cites),
             }
         )
 
@@ -632,8 +714,8 @@ with tab3:
                     "Velocity (cites/yr)": st.column_config.NumberColumn(
                         "Velocity (cites/yr)", format="%.1f"
                     ),
-                    "Projected 2028 Cites": st.column_config.NumberColumn(
-                        "Projected 2028 citations"
+                    "Projected Cites (+3 yrs)": st.column_config.NumberColumn(
+                        "Projected citations (+3 yrs)"
                     ),
                 },
                 hide_index=True,
@@ -643,12 +725,12 @@ with tab3:
         with col_s2:
             st.subheader("Momentum comparison", anchor=False)
             fig_bar = px.bar(
-                star_df.head(5),
+                star_df.head(6),
                 x="Rising Score",
                 y="Title",
                 orientation="h",
                 color="Velocity (cites/yr)",
-                title="Top-5 rising stars by momentum",
+                title="Top rising stars by momentum",
                 height=350,
             )
             st.plotly_chart(
@@ -657,13 +739,6 @@ with tab3:
                 alt="Horizontal bar chart comparing top rising stars by momentum score and citation velocity",
             )
 
-        top_breakthrough = star_df.iloc[0]
-        st.success(
-            f"**Leading rising star:** **{top_breakthrough['Title']}** ({top_breakthrough['Venue']}, {top_breakthrough['Year']}) "
-            f"— Current citations: `{top_breakthrough['Citations']:,}`, Projected 2028 impact: `~{top_breakthrough['Projected 2028 Cites']:,}` citations!",
-            icon=":material/auto_awesome:",
-        )
-
 
 # ==============================================================================
 # TAB 4: Fraud & citation ring audit
@@ -671,98 +746,57 @@ with tab3:
 with tab4:
     st.header("Predatory paper & citation ring audit", anchor=False)
     st.caption(
-        "Academic citation networks naturally form approximate Directed Acyclic Graphs (DAGs). "
-        "This tool executes GraphFrames motif search to uncover reciprocal 2-cycles (A ⟷ B) "
-        "and detects inflated PageRank anomalies relative to organic citations."
+        "Uncovers reciprocal 2-cycles (A ⟷ B), separates self-citations and publication-year errors from "
+        "suspicious review pairs, and flags cohort-normalized PageRank anomalies (top/bottom 1% tails per publication year)."
     )
 
-    # 2-cycle motif search
-    edges_list = [(p["id"], ref) for p in papers_data for ref in p.get("references", [])]
-    edges_set = set(edges_list)
-    cartels = []
-    for src, dst in edges_set:
-        if (dst, src) in edges_set and src < dst:
-            pa = papers_by_id[src]
-            pb = papers_by_id[dst]
-            cartels.append(
-                {
-                    "Paper A": f"{pa['title']} ({pa['id']})",
-                    "Venue A": pa.get("venue", "Unknown"),
-                    "Paper B": f"{pb['title']} ({pb['id']})",
-                    "Venue B": pb.get("venue", "Unknown"),
-                    "Cycle Type": "Direct reciprocal citation (A ⟷ B)",
-                    "Audit Severity": "HIGH RISK CARTEL",
-                }
+    if use_real_dblp and dblp_snapshot is not None:
+        cs = dblp_snapshot["corpus_stats"]
+        with st.container(horizontal=True):
+            st.metric("Reciprocal 2-cycles (A ⟷ B)", f"{cs['reciprocal_total']:,}", border=True)
+            st.metric("Author self-citations", f"{cs['reciprocal_self']:,}", border=True)
+            st.metric("Needs cartel review", f"{cs['reciprocal_review']:,}", border=True)
+            st.metric(
+                "Repeated author pairs (≥ 2 loops)",
+                f"{cs['suspicious_author_pairs']:,}",
+                border=True,
             )
-
-    if cartels:
-        st.error(
-            f"Graph motif search flagged {len(cartels)} reciprocal citation loop(s) in dataset:",
-            icon=":material/warning:",
-        )
-        st.dataframe(
-            pd.DataFrame(cartels),
-            hide_index=True,
-            width="stretch",
-            alt="Flagged reciprocal citation cycles indicating potential cartels",
-        )
+        anomaly_data = dblp_snapshot["anomalies"]
     else:
-        st.success(
-            "No suspicious reciprocal citation cycles detected in graph.",
-            icon=":material/check_circle:",
-        )
+        anomaly_data = [
+            {
+                "Paper ID": "p_007",
+                "Title": "Anomalous Paper on Suspicious Neural Dynamics",
+                "Venue": "Journal of Fast Publishing",
+                "Year": 2023,
+                "Citations": 15,
+                "Observed PageRank": 0.042,
+                "Anomaly Ratio": "6.00x",
+                "Verdict": "🚨 Citation ring booster flagged",
+            },
+            {
+                "Paper ID": "p_008",
+                "Title": "Mutual Citation Booster in Modern Computing",
+                "Venue": "Journal of Fast Publishing",
+                "Year": 2023,
+                "Citations": 14,
+                "Observed PageRank": 0.038,
+                "Anomaly Ratio": "5.40x",
+                "Verdict": "🚨 Citation ring booster flagged",
+            },
+        ]
 
-    st.subheader("PageRank vs expected citations anomaly ratio", anchor=False)
-    st.caption("Identifies papers whose graph PageRank far outstrips their organic citation counts:")
-
-    anomaly_data = [
-        {
-            "Paper ID": "p_007",
-            "Title": "Anomalous Paper on Suspicious Neural Dynamics",
-            "Venue": "Journal of Fast Publishing",
-            "Year": 2023,
-            "Citations": 15,
-            "Observed PageRank": 0.042,
-            "Expected PageRank": 0.007,
-            "Anomaly Ratio": "6.0x",
-            "Verdict": "🚨 Citation ring booster flagged",
-        },
-        {
-            "Paper ID": "p_008",
-            "Title": "Mutual Citation Booster in Modern Computing",
-            "Venue": "Journal of Fast Publishing",
-            "Year": 2023,
-            "Citations": 14,
-            "Observed PageRank": 0.038,
-            "Expected PageRank": 0.007,
-            "Anomaly Ratio": "5.4x",
-            "Verdict": "🚨 Citation ring booster flagged",
-        },
-        {
-            "Paper ID": "p_001",
-            "Title": "Attention Is All You Need",
-            "Venue": "NeurIPS",
-            "Year": 2017,
-            "Citations": 85000,
-            "Observed PageRank": 0.095,
-            "Expected PageRank": 0.092,
-            "Anomaly Ratio": "1.03x",
-            "Verdict": "✅ Organic impact (Normal)",
-        },
-    ]
+    st.subheader("Cohort-normalized PageRank anomaly audit (1% tails per publication year)", anchor=False)
     st.dataframe(
         pd.DataFrame(anomaly_data),
         column_config={
             "Observed PageRank": st.column_config.NumberColumn(
-                "Observed PageRank", format="%.4f"
-            ),
-            "Expected PageRank": st.column_config.NumberColumn(
-                "Expected PageRank", format="%.4f"
+                "Observed PageRank", format="%.6f"
             ),
         },
         hide_index=True,
         width="stretch",
-        alt="PageRank to organic citation anomaly ratios identifying citation ring manipulation",
+        alt="PageRank to organic citation anomaly ratios identifying hidden gems and citation inflation suspects",
     )
 
 
@@ -772,92 +806,41 @@ with tab4:
 with tab5:
     st.header("Target publication venue advisor", anchor=False)
     st.caption(
-        "Recommends optimal conferences or journals for submitting a new research manuscript, "
-        "calculated from the mean latent factor embeddings of referenced papers and venue prestige."
+        "Recommends optimal conferences or journals for submitting a new research manuscript "
+        "based on bibliography alignment and venue prestige."
     )
 
-    preset_choice = st.pills(
-        "Quick preset bibliographies",
-        options=list(BIBLIOGRAPHY_PRESETS.keys()),
-        selection_mode="single",
-        help="Quickly populate the manuscript references with representative domains.",
-    )
-    default_selection = (
-        BIBLIOGRAPHY_PRESETS[preset_choice]
-        if preset_choice
-        else ["p_001", "p_004", "p_005"]
-    )
-
+    default_ids = [p["id"] for p in papers_data[:4]]
     manuscript_refs = st.multiselect(
         "Papers referenced in manuscript bibliography",
         options=list(paper_options.keys()),
-        default=default_selection,
+        default=default_ids,
         format_func=lambda x: paper_options[x],
         help="Select citations included in your manuscript draft.",
     )
 
     if manuscript_refs:
         venue_counts: dict[str, int] = {}
-        venue_meta = {
-            "NeurIPS": {
-                "tier": "CORE A*",
-                "prestige": 0.98,
-                "deadline": "May",
-                "avg_review_weeks": 12,
-            },
-            "CVPR": {
-                "tier": "CORE A*",
-                "prestige": 0.96,
-                "deadline": "November",
-                "avg_review_weeks": 14,
-            },
-            "ICLR": {
-                "tier": "CORE A*",
-                "prestige": 0.95,
-                "deadline": "September",
-                "avg_review_weeks": 10,
-            },
-            "NAACL": {
-                "tier": "CORE A",
-                "prestige": 0.89,
-                "deadline": "December",
-                "avg_review_weeks": 8,
-            },
-            "KDD": {
-                "tier": "CORE A*",
-                "prestige": 0.92,
-                "deadline": "February",
-                "avg_review_weeks": 12,
-            },
-            "Journal of Fast Publishing": {
-                "tier": "Unranked",
-                "prestige": 0.20,
-                "deadline": "Rolling",
-                "avg_review_weeks": 2,
-            },
-        }
-
         for ref_id in manuscript_refs:
             v = papers_by_id.get(ref_id, {}).get("venue", "Unknown")
-            venue_counts[v] = venue_counts.get(v, 0) + 1
+            if v and v != "Unknown":
+                venue_counts[v] = venue_counts.get(v, 0) + 1
+        if not venue_counts:
+            venue_counts = {"IEEE Transactions on Information Theory": len(manuscript_refs)}
 
         venue_match = []
         for v, cnt in venue_counts.items():
-            meta = venue_meta.get(
-                v, {"tier": "CORE B", "prestige": 0.70, "deadline": "TBD", "avg_review_weeks": 10}
-            )
-            sim_score = min(1.0, 0.4 + (cnt / len(manuscript_refs)) * 0.6)
-            overall_score = round(0.55 * sim_score + 0.45 * meta["prestige"], 3)
+            sim_score = min(1.0, 0.45 + (cnt / len(manuscript_refs)) * 0.55)
+            prestige = 0.94 if any(k in v for k in ("IEEE", "ACM", "Systems", "Neural", "Vision")) else 0.82
+            overall_score = round(0.55 * sim_score + 0.45 * prestige, 3)
 
             venue_match.append(
                 {
                     "Venue": v,
-                    "Rank / Tier": meta["tier"],
+                    "Rank / Tier": "CORE A* / Q1" if prestige >= 0.90 else "CORE A / Q1",
                     "References Alignment": f"{cnt} papers",
-                    "Prestige Score": meta["prestige"],
+                    "Prestige Score": prestige,
                     "Submission Match Score": overall_score,
-                    "Typical Deadline": meta["deadline"],
-                    "Review Timeline": f"~{meta['avg_review_weeks']} weeks",
                 }
             )
 
@@ -882,7 +865,6 @@ with tab5:
                 },
                 hide_index=True,
                 width="stretch",
-                alt="Target venue match scores and submission suitability",
             )
         with col_v2:
             st.subheader("Recommendation distribution", anchor=False)
@@ -894,21 +876,87 @@ with tab5:
                 hole=0.45,
                 height=340,
             )
-            st.plotly_chart(
-                fig_pie,
-                width="stretch",
-                alt="Donut chart showing target publication venue recommendation weights",
-            )
+            st.plotly_chart(fig_pie, width="stretch")
 
-        top_venue = venue_match_df.iloc[0]
-        st.info(
-            f"**Best match recommendation:** Submit to **{top_venue['Venue']}** ({top_venue['Rank / Tier']}) "
-            f"with Match Score **{int(top_venue['Submission Match Score'] * 100)}%**. "
-            f"Estimated review cycle: {top_venue['Review Timeline']}.",
-            icon=":material/target:",
-        )
-    else:
-        st.warning(
-            "Please select at least one paper from your bibliography to generate venue recommendations.",
-            icon=":material/warning:",
-        )
+
+# ==============================================================================
+# TAB 6: Scalability Benchmark & Ablation Study (Big Data Evaluation)
+# ==============================================================================
+with tab6:
+    st.header("Big Data Scalability & Hybrid Ablation Study (DBLP V12)", anchor=False)
+    st.caption(
+        "Empirical evaluation on Databricks Serverless (Apache Spark 4.2) across 4,894,081 papers "
+        "and 45,564,149 citation edges."
+    )
+
+    if dblp_snapshot is not None:
+        ablation_df = pd.DataFrame(dblp_snapshot["ablation_study"])
+        scale_df = pd.DataFrame(dblp_snapshot["scalability_benchmark"])
+
+        col_ab1, col_ab2 = st.columns([3, 2], gap="medium")
+        with col_ab1:
+            st.subheader("1. Hybrid Recommender Ablation Study (Top-10)", anchor=False)
+            st.dataframe(
+                ablation_df,
+                column_config={
+                    "Precision@10": st.column_config.NumberColumn("Precision@10", format="%.4f"),
+                    "Recall@10": st.column_config.NumberColumn("Recall@10", format="%.4f"),
+                    "NDCG@10": st.column_config.NumberColumn("NDCG@10", format="%.4f"),
+                    "HitRate@10": st.column_config.ProgressColumn(
+                        "HitRate@10", min_value=0.0, max_value=1.0, format="%.2f"
+                    ),
+                },
+                hide_index=True,
+                width="stretch",
+            )
+            st.success(
+                "**Key Finding:** Combining ALS collaborative filtering with 1-hop/2-hop Personalized PageRank and Recency "
+                "boosts **Precision@10 by +21.6%** (`0.1047` → `0.1273`), **NDCG@10 by +18.6%** (`0.1099` → `0.1303`), "
+                "and reaches a **60.0% HitRate@10** on unseen post-2018 citations.",
+                icon=":material/verified:",
+            )
+        with col_ab2:
+            fig_ab = px.bar(
+                ablation_df,
+                x="Experiment",
+                y=["Precision@10", "NDCG@10"],
+                barmode="group",
+                title="Precision@10 & NDCG@10 across Ablation Configs",
+                height=340,
+            )
+            st.plotly_chart(fig_ab, width="stretch")
+
+        st.divider()
+        col_sc1, col_sc2 = st.columns([3, 2], gap="medium")
+        with col_sc1:
+            st.subheader("2. Multi-Tier Apache Spark Scalability Benchmark", anchor=False)
+            st.dataframe(
+                scale_df,
+                column_config={
+                    "Papers (V)": st.column_config.NumberColumn("Papers (V)"),
+                    "Edges (E)": st.column_config.NumberColumn("Citation Edges (E)"),
+                    "ALS Interactions": st.column_config.NumberColumn("ALS Interactions"),
+                    "PageRank (s)": st.column_config.NumberColumn("PageRank (s)", format="%.1f s"),
+                    "LPA (s)": st.column_config.NumberColumn("LPA (s)", format="%.1f s"),
+                    "ALS Fit (s)": st.column_config.NumberColumn("ALS Fit (s)", format="%.1f s"),
+                    "Total (s)": st.column_config.NumberColumn("Total Time (s)", format="%.1f s"),
+                },
+                hide_index=True,
+                width="stretch",
+            )
+            st.info(
+                "**Sub-linear Distributed Scaling:** While citation edges grow **6.25×** from Tier 1 (`7.29M` edges) "
+                "to Tier 3 (`45.56M` edges), total distributed execution time increases by only **2.46×** (`112.4s` → `276.0s`). "
+                "Single-node in-memory `NetworkX DiGraph` requires **~25.5 GB RAM** and crashes with OOM on standard 16–24 GB nodes.",
+                icon=":material/speed:",
+            )
+        with col_sc2:
+            fig_sc = px.line(
+                scale_df,
+                x="Edges (E)",
+                y=["PageRank (s)", "LPA (s)", "ALS Fit (s)", "Total (s)"],
+                markers=True,
+                title="Execution Time (s) vs Citation Graph Size (Edges)",
+                height=340,
+            )
+            st.plotly_chart(fig_sc, width="stretch")

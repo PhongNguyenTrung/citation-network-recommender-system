@@ -21,7 +21,7 @@ File này giúp nắm nhanh: **đang ở đâu → đã làm gì → làm gì ti
 | **Hybrid + Ablation (`04_hybrid_recommender`)** | ✅ Xong | Full Hybrid đạt `P@10 = 0.1273`, `NDCG@10 = 0.1303`, `HitRate@10 = 60.0%` (`nb_4_result.md`) |
 | Tầng `features/` (5 tính năng) | ✅ Đã đồng bộ | Dùng `PageRankAnalyzer`, `CommunityDetector`, `MotifAnalyzer` (chạy được trên cả Serverless & Local không cần GraphFrames) |
 | **Benchmark khả năng mở rộng (`05_scalability_benchmark`)** | ✅ Xong | Cạnh tăng `6,25×` (`7,29M` → `45,56M`) nhưng tổng thời gian chỉ tăng `2,46×` (`112,4s` → `276,0s`, `nb_5_result.md`) |
-| Streamlit demo trên dữ liệu thật | ⚪ Đang làm | Tiếp theo: xuất snapshot DBLP V12 thật cho `streamlit_app/app.py` |
+| **Streamlit demo trên dữ liệu thật (`streamlit_app/app.py`)** | ✅ Xong | Đọc snapshot thật `data/sample/dblp_v12_snapshot.json` (62 bài báo DBLP V12, 169 cạnh, Case Study 7/10 hits, Gaps, Anomalies, Ablation & Scalability) |
 | Báo cáo cuối kỳ | ⚪ Chưa làm | Tuần 8 |
 
 ---
@@ -49,8 +49,8 @@ File này giúp nắm nhanh: **đang ở đâu → đã làm gì → làm gì ti
     - **Exp 2 (ALS-only):** `P@10 = 0.1047`, `NDCG@10 = 0.1099`, `HitRate@10 = 51.33%`
     - **Exp 3 (Hybrid ALS + PPR):** `P@10 = 0.1267`, `NDCG@10 = 0.1237`, `HitRate@10 = 57.33%`
     - **Exp 4 (Hybrid + Recency):** `P@10 = 0.1273`, `NDCG@10 = 0.1303`, `HitRate@10 = 60.00%`
-- [ ] **5. Tuần 6–7:** đồng bộ `features/` với `graph/`, benchmark theo kích thước dữ liệu, demo Streamlit.
-- [ ] **6. Tuần 8–9:** báo cáo, slide kết quả, tổng duyệt.
+- [x] **5. Tuần 6–7:** đồng bộ `features/` với `graph/`, benchmark theo kích thước dữ liệu (`notebooks/05_scalability_benchmark.py`), demo Streamlit trên dữ liệu thật (`streamlit_app/app.py` + `data/sample/dblp_v12_snapshot.json`).
+- [ ] **6. Tuần 8–9:** báo cáo kỹ thuật cuối kỳ, slide thuyết trình tổng kết, tổng duyệt.
 
 ---
 

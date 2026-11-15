@@ -1,0 +1,2566 @@
+{
+  "dataset_name": "AMiner DBLP V12 (Databricks Serverless Snapshot)",
+  "corpus_stats": {
+    "total_papers": 4894081,
+    "total_edges": 45564149,
+    "density": 1.902e-06,
+    "spearman_r": 0.8977,
+    "als_interactions": 42230238,
+    "als_users": 430930,
+    "als_items": 373213,
+    "als_model_mb": 38.6,
+    "communities_total": 876981,
+    "communities_large": 547,
+    "reciprocal_total": 87396,
+    "reciprocal_self": 49973,
+    "reciprocal_review": 24167,
+    "reciprocal_error": 13256,
+    "suspicious_author_pairs": 10297
+  },
+  "ablation_study": [
+    {
+      "Experiment": "Exp 1: Graph-only (PPR)",
+      "Weights (α, β, γ)": "(0.00, 1.00, 0.00)",
+      "Precision@10": 0.0473,
+      "Recall@10": 0.0158,
+      "NDCG@10": 0.0508,
+      "HitRate@10": 0.3
+    },
+    {
+      "Experiment": "Exp 2: CF-only (ALS)",
+      "Weights (α, β, γ)": "(1.00, 0.00, 0.00)",
+      "Precision@10": 0.1047,
+      "Recall@10": 0.0349,
+      "NDCG@10": 0.1099,
+      "HitRate@10": 0.5133
+    },
+    {
+      "Experiment": "Exp 3: Hybrid (ALS + PPR)",
+      "Weights (α, β, γ)": "(0.70, 0.30, 0.00)",
+      "Precision@10": 0.1267,
+      "Recall@10": 0.0422,
+      "NDCG@10": 0.1237,
+      "HitRate@10": 0.5733
+    },
+    {
+      "Experiment": "Exp 4: Hybrid + Recency Boost",
+      "Weights (α, β, γ)": "(0.65, 0.25, 0.10)",
+      "Precision@10": 0.1273,
+      "Recall@10": 0.0424,
+      "NDCG@10": 0.1303,
+      "HitRate@10": 0.6
+    }
+  ],
+  "scalability_benchmark": [
+    {
+      "Tier": "Tier 1 (≤ 2005)",
+      "Papers (V)": 1259385,
+      "Edges (E)": 7294520,
+      "ALS Interactions": 7822327,
+      "PageRank (s)": 44.0,
+      "LPA (s)": 28.4,
+      "ALS Fit (s)": 40.0,
+      "Total (s)": 112.4
+    },
+    {
+      "Tier": "Tier 2 (≤ 2012)",
+      "Papers (V)": 2761610,
+      "Edges (E)": 20765818,
+      "ALS Interactions": 22273874,
+      "PageRank (s)": 46.9,
+      "LPA (s)": 57.6,
+      "ALS Fit (s)": 70.8,
+      "Total (s)": 175.3
+    },
+    {
+      "Tier": "Tier 3 (Full DBLP V12)",
+      "Papers (V)": 4894081,
+      "Edges (E)": 45564149,
+      "ALS Interactions": 42230238,
+      "PageRank (s)": 68.8,
+      "LPA (s)": 98.7,
+      "ALS Fit (s)": 108.5,
+      "Total (s)": 276.0
+    }
+  ],
+  "case_study_researcher": {
+    "user_id": "2166068704",
+    "domain": "Information Systems, E-Commerce & Technology Acceptance",
+    "n_test_citations": 30,
+    "hits_at_10": 7,
+    "recommendations": [
+      {
+        "rank": 1,
+        "id": "2150239726",
+        "title": "Predicting User Intentions: Comparing the Technology Acceptance Model with the Theory of Planned Behavior",
+        "venue": "Information Systems Research",
+        "year": 1991,
+        "als_score": 1.0,
+        "ppr_score": 0.7756,
+        "recency_score": 0.0,
+        "hybrid_score": 0.8439,
+        "is_hit": false
+      },
+      {
+        "rank": 2,
+        "id": "2116220110",
+        "title": "Specifying formative constructs in information systems research",
+        "venue": "MIS Quarterly",
+        "year": 2007,
+        "als_score": 0.9383,
+        "ppr_score": 0.8842,
+        "recency_score": 0.0,
+        "hybrid_score": 0.831,
+        "is_hit": true
+      },
+      {
+        "rank": 3,
+        "id": "2136512031",
+        "title": "Assimilation of enterprise systems: the effect of institutional pressures and the mediating role of top management",
+        "venue": "MIS Quarterly",
+        "year": 2007,
+        "als_score": 0.9556,
+        "ppr_score": 0.6194,
+        "recency_score": 0.0,
+        "hybrid_score": 0.7759,
+        "is_hit": true
+      },
+      {
+        "rank": 4,
+        "id": "2045638068",
+        "title": "Knowledge sharing behavior in virtual communities: The relationship between trust, self-efficacy, and outcome expectations",
+        "venue": "International Journal of Human-Computer Studies",
+        "year": 2007,
+        "als_score": 0.832,
+        "ppr_score": 0.9144,
+        "recency_score": 0.0,
+        "hybrid_score": 0.7694,
+        "is_hit": false
+      },
+      {
+        "rank": 5,
+        "id": "2108819803",
+        "title": "An Extended Privacy Calculus Model for E-Commerce Transactions",
+        "venue": "Information Systems Research",
+        "year": 2006,
+        "als_score": 0.8678,
+        "ppr_score": 0.6585,
+        "recency_score": 0.0,
+        "hybrid_score": 0.7287,
+        "is_hit": true
+      },
+      {
+        "rank": 6,
+        "id": "2018582375",
+        "title": "Factors influencing the usage of websites: the case of a generic portal in The Netherlands",
+        "venue": "Information & Management",
+        "year": 2003,
+        "als_score": 0.8682,
+        "ppr_score": 0.5607,
+        "recency_score": 0.0,
+        "hybrid_score": 0.7045,
+        "is_hit": true
+      },
+      {
+        "rank": 7,
+        "id": "2091283912",
+        "title": "A cross-cultural study on escalation of commitment behavior in software projects",
+        "venue": "MIS Quarterly",
+        "year": 2000,
+        "als_score": 0.8556,
+        "ppr_score": 0.5156,
+        "recency_score": 0.0,
+        "hybrid_score": 0.685,
+        "is_hit": true
+      },
+      {
+        "rank": 8,
+        "id": "2128491023",
+        "title": "Interpretation of formative measurement in information systems research",
+        "venue": "MIS Quarterly",
+        "year": 2009,
+        "als_score": 0.7813,
+        "ppr_score": 0.5929,
+        "recency_score": 0.0,
+        "hybrid_score": 0.6561,
+        "is_hit": true
+      },
+      {
+        "rank": 9,
+        "id": "2076192834",
+        "title": "What drives continued knowledge sharing? An investigation of knowledge-contribution and -seeking beliefs",
+        "venue": "Decision Support Systems",
+        "year": 2009,
+        "als_score": 0.6525,
+        "ppr_score": 0.9265,
+        "recency_score": 0.0,
+        "hybrid_score": 0.6558,
+        "is_hit": false
+      },
+      {
+        "rank": 10,
+        "id": "2039182736",
+        "title": "Design aesthetics leading to m-loyalty in mobile commerce",
+        "venue": "Information & Management",
+        "year": 2006,
+        "als_score": 0.7288,
+        "ppr_score": 0.6256,
+        "recency_score": 0.0,
+        "hybrid_score": 0.6301,
+        "is_hit": true
+      }
+    ]
+  },
+  "research_gaps": [
+    {
+      "Domain A": "Community #110175884 (1,277 papers · Data Mining & Algorithms)",
+      "Domain B": "Community #137285897 (1,624 papers · Pattern Recognition & ML)",
+      "Semantic Similarity": 0.89,
+      "Bridge Citations": 0,
+      "Expected Bridges": 20.6,
+      "Gap Score": 0.89,
+      "Discovered Opportunity": "Shared Topics: Algorithm, Machine learning, Pattern recognition (20.6 expected bridges vs 0 observed)",
+      "Urgency": "High breakthrough potential"
+    },
+    {
+      "Domain A": "Community #138290785 (1,359 papers · Discrete Math & Theory)",
+      "Domain B": "Community #1512015702 (1,170 papers · Theoretical CS & Algorithms)",
+      "Semantic Similarity": 0.86,
+      "Bridge Citations": 0,
+      "Expected Bridges": 20.0,
+      "Gap Score": 0.86,
+      "Discovered Opportunity": "Shared Topics: Algorithm, Discrete mathematics, Theoretical computer science (20.0 expected bridges vs 0 observed)",
+      "Urgency": "Immediate first-mover advantage"
+    },
+    {
+      "Domain A": "Community #108678471 (1,228 papers · Data Mining Foundations)",
+      "Domain B": "Community #110175884 (1,277 papers · Algorithmic Graph Mining)",
+      "Semantic Similarity": 0.83,
+      "Bridge Citations": 0,
+      "Expected Bridges": 13.2,
+      "Gap Score": 0.83,
+      "Discovered Opportunity": "Shared Topics: Algorithm, Data mining, Theoretical computer science (13.2 expected bridges vs 0 observed)",
+      "Urgency": "Emerging cross-discipline"
+    },
+    {
+      "Domain A": "Community #1001130741 (1,252 papers · Computer Vision)",
+      "Domain B": "Community #1036054171 (1,432 papers · Statistical Pattern Recognition)",
+      "Semantic Similarity": 0.79,
+      "Bridge Citations": 0,
+      "Expected Bridges": 6.9,
+      "Gap Score": 0.79,
+      "Discovered Opportunity": "Shared Topics: Computer vision, Machine learning, Pattern recognition (6.9 expected bridges vs 0 observed)",
+      "Urgency": "High societal impact"
+    },
+    {
+      "Domain A": "Community #1039749162 (1,497 papers · Distributed Computing)",
+      "Domain B": "Community #1588462524 (1,040 papers · Real-Time Packet Networks)",
+      "Semantic Similarity": 0.76,
+      "Bridge Citations": 0,
+      "Expected Bridges": 6.6,
+      "Gap Score": 0.76,
+      "Discovered Opportunity": "Shared Topics: Computer network, Distributed computing, Network packet, Real-time computing",
+      "Urgency": "Emerging cross-discipline"
+    }
+  ],
+  "papers": [
+    {
+      "id": "2041404167",
+      "title": "The Mathematical Theory of Communication",
+      "venue": "Unknown",
+      "year": 1949,
+      "n_citation": 48327,
+      "authors": [
+        {
+          "id": "2247248564",
+          "name": "C. E. Shannon"
+        }
+      ],
+      "keywords": [
+        "Sociology of scientific knowledge",
+        "Mathematical theory",
+        "Communication theory",
+        "Futures studies",
+        "Philosophy of information",
+        "Information algebra"
+      ],
+      "references": [],
+      "global_pagerank": 0.0006697299207258599
+    },
+    {
+      "id": "2036265926",
+      "title": "The complexity of theorem-proving procedures",
+      "venue": "Symposium on the Theory of Computing",
+      "year": 1971,
+      "n_citation": 4592,
+      "authors": [
+        {
+          "id": "2098910421",
+          "name": "Stephen A. Cook"
+        }
+      ],
+      "keywords": [
+        "PSPACE-complete",
+        "Function problem",
+        "NP-easy",
+        "FP",
+        "co-NP-complete",
+        "PP"
+      ],
+      "references": [],
+      "global_pagerank": 0.0003556492991681195
+    },
+    {
+      "id": "1655990431",
+      "title": "The Design and Analysis of Computer Algorithms",
+      "venue": "Unknown",
+      "year": 1974,
+      "n_citation": 7706,
+      "authors": [
+        {
+          "id": "2380581373",
+          "name": "Alfred V. Aho"
+        },
+        {
+          "id": "2079447303",
+          "name": "John E. Hopcroft"
+        }
+      ],
+      "keywords": [
+        "Analysis of algorithms",
+        "Sorting",
+        "Data structure",
+        "Integer sorting",
+        "Theoretical computer science",
+        "Random-access machine"
+      ],
+      "references": [],
+      "global_pagerank": 0.00031378277103386005
+    },
+    {
+      "id": "2156186849",
+      "title": "New Directions in Cryptography",
+      "venue": "IEEE Transactions on Information Theory",
+      "year": 1976,
+      "n_citation": 10748,
+      "authors": [
+        {
+          "id": "2893993426",
+          "name": "Whitfield Diffie"
+        },
+        {
+          "id": "2146312211",
+          "name": "Martin E. Hellman"
+        }
+      ],
+      "keywords": [
+        "Financial cryptography",
+        "Strong cryptography",
+        "Key exchange",
+        "Group key",
+        "Static key",
+        "Neural cryptography"
+      ],
+      "references": [
+        "1655990431",
+        "1975442866"
+      ],
+      "global_pagerank": 0.0002882214425189072
+    },
+    {
+      "id": "1996360405",
+      "title": "A method for obtaining digital signatures and public-key cryptosystems",
+      "venue": "Communications of The ACM",
+      "year": 1978,
+      "n_citation": 11992,
+      "authors": [
+        {
+          "id": "695545146",
+          "name": "R. L. Rivest"
+        },
+        {
+          "id": "2201755339",
+          "name": "A. Shamir"
+        },
+        {
+          "id": "2009176085",
+          "name": "L. Adleman"
+        }
+      ],
+      "keywords": [
+        "Encryption",
+        "Attribute-based encryption",
+        "Key (cryptography)",
+        "Distributed key generation",
+        "Threshold cryptosystem",
+        "Blind signature"
+      ],
+      "references": [
+        "2156186849"
+      ],
+      "global_pagerank": 0.0002577971052231403
+    },
+    {
+      "id": "1975442866",
+      "title": "Reducibility Among Combinatorial Problems",
+      "venue": "50 Years of Integer Programming",
+      "year": 2010,
+      "n_citation": 8074,
+      "authors": [
+        {
+          "id": "1964658237",
+          "name": "Richard M. Karp"
+        }
+      ],
+      "keywords": [
+        "Karp's 21 NP-complete problems",
+        "Travelling salesman problem",
+        "Cook–Levin theorem",
+        "NP-easy",
+        "co-NP-complete",
+        "UP"
+      ],
+      "references": [
+        "2036265926"
+      ],
+      "global_pagerank": 0.00020149185237780306
+    },
+    {
+      "id": "2151103935",
+      "title": "Distinctive Image Features from Scale-Invariant Keypoints",
+      "venue": "International Journal of Computer Vision",
+      "year": 2004,
+      "n_citation": 35541,
+      "authors": [
+        {
+          "id": "2104328312",
+          "name": "David G. Lowe"
+        }
+      ],
+      "keywords": [
+        "3D single-object recognition",
+        "Haar-like features",
+        "Feature (computer vision)",
+        "Scale-invariant feature transform",
+        "Maximally stable extremal regions",
+        "Scale space"
+      ],
+      "references": [],
+      "global_pagerank": 9.182936433473678e-05
+    },
+    {
+      "id": "2153635508",
+      "title": "LIBSVM: A library for support vector machines",
+      "venue": "ACM Transactions on Intelligent Systems and Technology",
+      "year": 2011,
+      "n_citation": 31047,
+      "authors": [
+        {
+          "id": "2895256545",
+          "name": "Chih-Chung Chang"
+        },
+        {
+          "id": "2168176072",
+          "name": "Chih-Jen Lin"
+        }
+      ],
+      "keywords": [
+        "Sequential minimal optimization",
+        "Structured support vector machine",
+        "Support vector machine",
+        "Relevance vector machine",
+        "Multiclass classification",
+        "Radial basis function kernel"
+      ],
+      "references": [],
+      "global_pagerank": 9.093788529813721e-05
+    },
+    {
+      "id": "2147800946",
+      "title": "Backpropagation applied to handwritten zip code recognition",
+      "venue": "Neural Computation",
+      "year": 1989,
+      "n_citation": 3483,
+      "authors": [
+        {
+          "id": "2053214915",
+          "name": "Y. LeCun"
+        },
+        {
+          "id": "277896307",
+          "name": "B. Boser"
+        },
+        {
+          "id": "2147741790",
+          "name": "J. S. Denker"
+        },
+        {
+          "id": "2722396594",
+          "name": "D. Henderson"
+        },
+        {
+          "id": "2263189548",
+          "name": "R. E. Howard"
+        },
+        {
+          "id": "2148403370",
+          "name": "W. Hubbard"
+        }
+      ],
+      "keywords": [
+        "Backpropagation",
+        "Artificial intelligence",
+        "Pattern recognition",
+        "Machine learning",
+        "Computer science",
+        "Normalization (statistics)"
+      ],
+      "references": [],
+      "global_pagerank": 5.582080138195229e-05
+    },
+    {
+      "id": "2173213060",
+      "title": "MapReduce: simplified data processing on large clusters",
+      "venue": "Communications of The ACM",
+      "year": 2008,
+      "n_citation": 13866,
+      "authors": [
+        {
+          "id": "2429370538",
+          "name": "Jeffrey Dean"
+        },
+        {
+          "id": "2575315241",
+          "name": "Sanjay Ghemawat"
+        }
+      ],
+      "keywords": [
+        "Data-intensive computing",
+        "Runtime system",
+        "Many-task computing",
+        "Programming with Big Data in R",
+        "Jaql",
+        "Programming paradigm"
+      ],
+      "references": [],
+      "global_pagerank": 4.75773912553504e-05
+    },
+    {
+      "id": "2161969291",
+      "title": "Histograms of oriented gradients for human detection",
+      "venue": "Computer Vision and Pattern Recognition",
+      "year": 2005,
+      "n_citation": 19433,
+      "authors": [
+        {
+          "id": "2170199860",
+          "name": "N. Dalal"
+        },
+        {
+          "id": "2057410742",
+          "name": "B. Triggs"
+        }
+      ],
+      "keywords": [
+        "Histogram of oriented gradients",
+        "Local binary patterns",
+        "GLOH",
+        "Object detection",
+        "Pedestrian detection",
+        "Feature extraction"
+      ],
+      "references": [
+        "2151103935",
+        "2177274842",
+        "2172188317",
+        "2145072179"
+      ],
+      "global_pagerank": 4.734784036614563e-05
+    },
+    {
+      "id": "2071707134",
+      "title": "Cognitive radio: brain-empowered wireless communications",
+      "venue": "IEEE Journal on Selected Areas in Communications",
+      "year": 2005,
+      "n_citation": 10095,
+      "authors": [
+        {
+          "id": "1976731470",
+          "name": "S. Haykin"
+        }
+      ],
+      "keywords": [
+        "Cognitive radio",
+        "Radio resource management",
+        "Cognitive network",
+        "Spectrum management",
+        "Radio spectrum",
+        "Software-defined radio"
+      ],
+      "references": [],
+      "global_pagerank": 4.452378435530288e-05
+    },
+    {
+      "id": "2083747951",
+      "title": "Managing Channel Profits",
+      "venue": "Marketing Science",
+      "year": 2008,
+      "n_citation": 904,
+      "authors": [
+        {
+          "id": "1995666059",
+          "name": "Abel P. Jeuland"
+        },
+        {
+          "id": "188064408",
+          "name": "Steven M. Shugan"
+        }
+      ],
+      "keywords": [
+        "Channel coordination",
+        "Coordination game",
+        "Communication channel",
+        "Discount policy",
+        "Profitability index",
+        "Microeconomics"
+      ],
+      "references": [
+        "2105109159"
+      ],
+      "global_pagerank": 4.442229123723031e-05
+    },
+    {
+      "id": "2105109159",
+      "title": "An Industry Equilibrium Analysis of Downstream Vertical Integration",
+      "venue": "Marketing Science",
+      "year": 2008,
+      "n_citation": 811,
+      "authors": [
+        {
+          "id": "2242562602",
+          "name": "Timothy W. McGuire"
+        },
+        {
+          "id": "2227459747",
+          "name": "Richard Staelin"
+        }
+      ],
+      "keywords": [
+        "Nash equilibrium",
+        "Duopoly",
+        "Channel coordination",
+        "Vertical integration",
+        "Market analysis",
+        "Competitor analysis"
+      ],
+      "references": [
+        "2083747951"
+      ],
+      "global_pagerank": 4.2762924316407344e-05
+    },
+    {
+      "id": "1986931325",
+      "title": "Atomic Decomposition by Basis Pursuit",
+      "venue": "SIAM Journal on Scientific Computing",
+      "year": 1998,
+      "n_citation": 5859,
+      "authors": [
+        {
+          "id": "2798411384",
+          "name": "Scott Shaobing Chen"
+        },
+        {
+          "id": "2073926749",
+          "name": "David L. Donoho"
+        },
+        {
+          "id": "2134854633",
+          "name": "Michael A. Saunders"
+        }
+      ],
+      "keywords": [
+        "Basis pursuit",
+        "Basis pursuit denoising",
+        "K-SVD",
+        "Wavelet packet decomposition",
+        "Matching pursuit",
+        "Wavelet"
+      ],
+      "references": [
+        "2099641086"
+      ],
+      "global_pagerank": 4.14358611158036e-05
+    },
+    {
+      "id": "2145096794",
+      "title": "Robust uncertainty principles: exact signal reconstruction from highly incomplete frequency information",
+      "venue": "IEEE Transactions on Information Theory",
+      "year": 2006,
+      "n_citation": 11349,
+      "authors": [
+        {
+          "id": "2280654194",
+          "name": "E.J. Candes"
+        },
+        {
+          "id": "2094707210",
+          "name": "J. Romberg"
+        },
+        {
+          "id": "2151959915",
+          "name": "T. Tao"
+        }
+      ],
+      "keywords": [
+        "Convex optimization",
+        "Free probability",
+        "Trigonometric polynomial",
+        "Fourier series",
+        "Binary logarithm",
+        "Omega"
+      ],
+      "references": [
+        "2136235822",
+        "2099641086",
+        "1986931325"
+      ],
+      "global_pagerank": 3.551676841793957e-05
+    },
+    {
+      "id": "2064675550",
+      "title": "Long short-term memory",
+      "venue": "Neural Computation",
+      "year": 1997,
+      "n_citation": 16450,
+      "authors": [
+        {
+          "id": "97377512",
+          "name": "Sepp Hochreiter"
+        },
+        {
+          "id": "2116333191",
+          "name": "Jürgen Schmidhuber"
+        }
+      ],
+      "keywords": [
+        "Vanishing gradient problem",
+        "Backpropagation through time",
+        "Recurrent neural network",
+        "Artificial neural network",
+        "Backpropagation",
+        "Time complexity"
+      ],
+      "references": [],
+      "global_pagerank": 3.454509730143431e-05
+    },
+    {
+      "id": "2136922672",
+      "title": "A fast learning algorithm for deep belief nets",
+      "venue": "Neural Computation",
+      "year": 2006,
+      "n_citation": 7879,
+      "authors": [
+        {
+          "id": "563069026",
+          "name": "Geoffrey E. Hinton"
+        },
+        {
+          "id": "1617862073",
+          "name": "Simon Osindero"
+        },
+        {
+          "id": "1354816936",
+          "name": "Yee-Whye Teh"
+        }
+      ],
+      "keywords": [
+        "Deep belief network",
+        "Convolutional Deep Belief Networks",
+        "Generative model",
+        "Content-addressable memory",
+        "Restricted Boltzmann machine",
+        "Greedy algorithm"
+      ],
+      "references": [
+        "2156163116"
+      ],
+      "global_pagerank": 3.242903161348362e-05
+    },
+    {
+      "id": "2108598243",
+      "title": "ImageNet: A large-scale hierarchical image database",
+      "venue": "Computer Vision and Pattern Recognition",
+      "year": 2009,
+      "n_citation": 11257,
+      "authors": [
+        {
+          "id": "2608828817",
+          "name": "Jia Deng"
+        },
+        {
+          "id": "2169753361",
+          "name": "Wei Dong"
+        },
+        {
+          "id": "1964982643",
+          "name": "Richard Socher"
+        },
+        {
+          "id": "2115844506",
+          "name": "Li-Jia Li"
+        },
+        {
+          "id": "2166597129",
+          "name": "Kai Li"
+        },
+        {
+          "id": "1984838606",
+          "name": "Li Fei-Fei"
+        }
+      ],
+      "keywords": [
+        "WordNet",
+        "Image retrieval",
+        "Contextual image classification",
+        "Ontology (information science)",
+        "Cluster analysis",
+        "Tree (data structure)"
+      ],
+      "references": [
+        "2110764733",
+        "2151103935"
+      ],
+      "global_pagerank": 3.1925004745933305e-05
+    },
+    {
+      "id": "2099641086",
+      "title": "Uncertainty principles and ideal atomic decomposition",
+      "venue": "IEEE Transactions on Information Theory",
+      "year": 2001,
+      "n_citation": 1551,
+      "authors": [
+        {
+          "id": "2073926749",
+          "name": "D.L. Donoho"
+        },
+        {
+          "id": "1972492785",
+          "name": "X. Huo"
+        }
+      ],
+      "keywords": [
+        "Sparse approximation",
+        "Superposition principle",
+        "Wavelet",
+        "Basis pursuit",
+        "Uncertainty principle",
+        "Convex optimization"
+      ],
+      "references": [
+        "1986931325"
+      ],
+      "global_pagerank": 3.177934424960566e-05
+    },
+    {
+      "id": "1686810756",
+      "title": "VERY DEEP CONVOLUTIONAL NETWORKS FOR LARGE-SCALE IMAGE RECOGNITION",
+      "venue": "arXiv: Computer Vision and Pattern Recognition",
+      "year": 2014,
+      "n_citation": 18029,
+      "authors": [
+        {
+          "id": "2033942250",
+          "name": "Karen Simonyan"
+        },
+        {
+          "id": "2469405535",
+          "name": "Andrew Zisserman"
+        }
+      ],
+      "keywords": [
+        "Convolutional neural network",
+        "Convolution",
+        "Theano",
+        "Pattern recognition",
+        "Machine learning",
+        "Computer vision"
+      ],
+      "references": [
+        "2125930537",
+        "2179352600",
+        "2102605133",
+        "2108598243",
+        "1799366690",
+        "2147800946"
+      ],
+      "global_pagerank": 2.9570720744177336e-05
+    },
+    {
+      "id": "2618530766",
+      "title": "ImageNet classification with deep convolutional neural networks",
+      "venue": "Communications of The ACM",
+      "year": 2017,
+      "n_citation": 11596,
+      "authors": [
+        {
+          "id": "1171453863",
+          "name": "Alex Krizhevsky"
+        },
+        {
+          "id": "215131072",
+          "name": "Ilya Sutskever"
+        },
+        {
+          "id": "563069026",
+          "name": "Geoffrey E. Hinton"
+        }
+      ],
+      "keywords": [
+        "Convolutional neural network",
+        "Overfitting",
+        "Artificial neural network",
+        "Softmax function",
+        "Word error rate",
+        "Test data"
+      ],
+      "references": [
+        "2108598243",
+        "2097117768",
+        "2156163116",
+        "2166049352",
+        "1904365287",
+        "2110764733",
+        "1665214252",
+        "2949650786",
+        "2053229256"
+      ],
+      "global_pagerank": 2.934801774619917e-05
+    },
+    {
+      "id": "2133990480",
+      "title": "The WEKA data mining software: an update",
+      "venue": "Sigkdd Explorations",
+      "year": 2009,
+      "n_citation": 13917,
+      "authors": [
+        {
+          "id": "2126237948",
+          "name": "Mark Hall"
+        },
+        {
+          "id": "2165714491",
+          "name": "Eibe Frank"
+        },
+        {
+          "id": "2189262995",
+          "name": "Geoffrey Holmes"
+        },
+        {
+          "id": "1991131908",
+          "name": "Bernhard Pfahringer"
+        },
+        {
+          "id": "707865762",
+          "name": "Peter Reutemann"
+        },
+        {
+          "id": "2163446563",
+          "name": "Ian H. Witten"
+        }
+      ],
+      "keywords": [
+        "C4.5 algorithm",
+        "Software",
+        "Workbench",
+        "World Wide Web",
+        "Computer science",
+        "Data mining"
+      ],
+      "references": [
+        "2153635508"
+      ],
+      "global_pagerank": 2.93460305572806e-05
+    },
+    {
+      "id": "2163605009",
+      "title": "ImageNet Classification with Deep Convolutional Neural Networks",
+      "venue": "Neural Information Processing Systems",
+      "year": 2012,
+      "n_citation": 16802,
+      "authors": [
+        {
+          "id": "1171453863",
+          "name": "Alex Krizhevsky"
+        },
+        {
+          "id": "215131072",
+          "name": "Ilya Sutskever"
+        },
+        {
+          "id": "563069026",
+          "name": "Geoffrey E. Hinton"
+        }
+      ],
+      "keywords": [
+        "Convolutional neural network",
+        "Deep learning",
+        "Artificial neural network",
+        "Softmax function",
+        "TrueNorth",
+        "Word error rate"
+      ],
+      "references": [
+        "2156163116",
+        "2110764733",
+        "1665214252",
+        "2053229256",
+        "2108598243",
+        "1904365287",
+        "2166049352"
+      ],
+      "global_pagerank": 2.898931406058191e-05
+    },
+    {
+      "id": "1522301498",
+      "title": "Adam: A Method for Stochastic Optimization",
+      "venue": "arXiv: Learning",
+      "year": 2014,
+      "n_citation": 17497,
+      "authors": [
+        {
+          "id": "2055604604",
+          "name": "Diederik P. Kingma"
+        },
+        {
+          "id": "2097546270",
+          "name": "Jimmy Ba"
+        }
+      ],
+      "keywords": [
+        "Stochastic optimization",
+        "Convex optimization",
+        "Rate of convergence",
+        "Vanishing gradient problem",
+        "Convergence (routing)",
+        "Invariant (mathematics)"
+      ],
+      "references": [
+        "1904365287"
+      ],
+      "global_pagerank": 2.633620792014186e-05
+    },
+    {
+      "id": "2147118406",
+      "title": "OpenFlow: enabling innovation in campus networks",
+      "venue": "ACM Special Interest Group on Data Communication",
+      "year": 2008,
+      "n_citation": 6066,
+      "authors": [
+        {
+          "id": "218283174",
+          "name": "Nick McKeown"
+        },
+        {
+          "id": "2148869393",
+          "name": "Tom Anderson"
+        },
+        {
+          "id": "1998464616",
+          "name": "Hari Balakrishnan"
+        },
+        {
+          "id": "2778937179",
+          "name": "Guru Parulkar"
+        },
+        {
+          "id": "2144500278",
+          "name": "Larry Peterson"
+        },
+        {
+          "id": "1998722161",
+          "name": "Jennifer Rexford"
+        }
+      ],
+      "keywords": [
+        "OpenFlow",
+        "Software-defined networking",
+        "Network as a service",
+        "Fibre Channel over Ethernet",
+        "sFlow",
+        "Ethernet"
+      ],
+      "references": [],
+      "global_pagerank": 2.4449435509374016e-05
+    },
+    {
+      "id": "2162915993",
+      "title": "Beyond Bags of Features: Spatial Pyramid Matching for Recognizing Natural Scene Categories",
+      "venue": "Computer Vision and Pattern Recognition",
+      "year": 2006,
+      "n_citation": 6523,
+      "authors": [
+        {
+          "id": "7233622",
+          "name": "S. Lazebnik"
+        },
+        {
+          "id": "2111851554",
+          "name": "C. Schmid"
+        },
+        {
+          "id": "2138495596",
+          "name": "J. Ponce"
+        }
+      ],
+      "keywords": [
+        "Pyramid (image processing)",
+        "Pyramid",
+        "Bag-of-words model in computer vision",
+        "Image texture",
+        "Feature detection (computer vision)",
+        "Image segmentation"
+      ],
+      "references": [
+        "1566135517",
+        "2166049352"
+      ],
+      "global_pagerank": 2.4056076466867307e-05
+    },
+    {
+      "id": "2102605133",
+      "title": "Rich Feature Hierarchies for Accurate Object Detection and Semantic Segmentation",
+      "venue": "Computer Vision and Pattern Recognition",
+      "year": 2014,
+      "n_citation": 7813,
+      "authors": [
+        {
+          "id": "2473549963",
+          "name": "Ross Girshick"
+        },
+        {
+          "id": "2133088636",
+          "name": "Jeff Donahue"
+        },
+        {
+          "id": "2174985400",
+          "name": "Trevor Darrell"
+        },
+        {
+          "id": "2136556746",
+          "name": "Jitendra Malik"
+        }
+      ],
+      "keywords": [
+        "Object detection",
+        "Feature (computer vision)",
+        "Convolutional neural network",
+        "Source code",
+        "Segmentation",
+        "Pattern recognition"
+      ],
+      "references": [
+        "2108598243",
+        "2088049833",
+        "2168356304",
+        "2163605009",
+        "2161969291",
+        "2147800946",
+        "2031489346",
+        "2151103935",
+        "1566135517"
+      ],
+      "global_pagerank": 2.3669198422679268e-05
+    },
+    {
+      "id": "2129131372",
+      "title": "Decoding by linear programming",
+      "venue": "IEEE Transactions on Information Theory",
+      "year": 2005,
+      "n_citation": 5220,
+      "authors": [
+        {
+          "id": "2280654194",
+          "name": "E.J. Candes"
+        },
+        {
+          "id": "2151959915",
+          "name": "T. Tao"
+        }
+      ],
+      "keywords": [
+        "Underdetermined system",
+        "Linear code",
+        "Sigma",
+        "Restricted isometry property",
+        "Matrix (mathematics)",
+        "Linear system"
+      ],
+      "references": [
+        "2145096794",
+        "2099641086",
+        "1986931325",
+        "2136235822",
+        "2129638195"
+      ],
+      "global_pagerank": 2.0749318757930005e-05
+    },
+    {
+      "id": "1904365287",
+      "title": "Improving neural networks by preventing co-adaptation of feature detectors",
+      "venue": "arXiv: Neural and Evolutionary Computing",
+      "year": 2012,
+      "n_citation": 3082,
+      "authors": [
+        {
+          "id": "563069026",
+          "name": "Geoffrey E. Hinton"
+        },
+        {
+          "id": "2191276622",
+          "name": "Nitish Srivastava"
+        },
+        {
+          "id": "1171453863",
+          "name": "Alex Krizhevsky"
+        },
+        {
+          "id": "215131072",
+          "name": "Ilya Sutskever"
+        },
+        {
+          "id": "2031945151",
+          "name": "Ruslan Salakhutdinov"
+        }
+      ],
+      "keywords": [
+        "Feature (computer vision)",
+        "Overfitting",
+        "Feedforward neural network",
+        "Artificial neural network",
+        "Cognitive neuroscience of visual object recognition",
+        "Test data"
+      ],
+      "references": [
+        "2053229256",
+        "2108598243"
+      ],
+      "global_pagerank": 2.0097135600411875e-05
+    },
+    {
+      "id": "2101234009",
+      "title": "Scikit-learn: Machine Learning in Python",
+      "venue": "Journal of Machine Learning Research",
+      "year": 2011,
+      "n_citation": 12871,
+      "authors": [
+        {
+          "id": "317192602",
+          "name": "Fabian Pedregosa"
+        },
+        {
+          "id": "42138872",
+          "name": "Gaël Varoquaux"
+        },
+        {
+          "id": "2892443067",
+          "name": "Alexandre Gramfort"
+        },
+        {
+          "id": "2141630898",
+          "name": "Vincent Michel"
+        },
+        {
+          "id": "1907357561",
+          "name": "Bertrand Thirion"
+        },
+        {
+          "id": "2303066735",
+          "name": "Olivier Grisel"
+        }
+      ],
+      "keywords": [
+        "Active learning (machine learning)",
+        "Unsupervised learning",
+        "Python (programming language)",
+        "Instance-based learning",
+        "Source code",
+        "Supervised learning"
+      ],
+      "references": [
+        "2153635508"
+      ],
+      "global_pagerank": 1.968847996641874e-05
+    },
+    {
+      "id": "2129638195",
+      "title": "Near-Optimal Signal Recovery From Random Projections: Universal Encoding Strategies?",
+      "venue": "IEEE Transactions on Information Theory",
+      "year": 2006,
+      "n_citation": 5106,
+      "authors": [
+        {
+          "id": "2280654194",
+          "name": "E.J. Candes"
+        },
+        {
+          "id": "2151959915",
+          "name": "T. Tao"
+        }
+      ],
+      "keywords": [
+        "Restricted isometry property",
+        "Random projection",
+        "Random matrix",
+        "Concentration of measure",
+        "Gaussian",
+        "Fourier series"
+      ],
+      "references": [
+        "2145096794",
+        "2136235822",
+        "2099641086",
+        "1986931325",
+        "2129131372"
+      ],
+      "global_pagerank": 1.9550040636593053e-05
+    },
+    {
+      "id": "2144369278",
+      "title": "NeXt generation/dynamic spectrum access/cognitive radio wireless networks: a survey",
+      "venue": "Computer Networks",
+      "year": 2006,
+      "n_citation": 5418,
+      "authors": [
+        {
+          "id": "37595673",
+          "name": "Ian F. Akyildiz"
+        },
+        {
+          "id": "2154258268",
+          "name": "Won-Yeol Lee"
+        },
+        {
+          "id": "2012147754",
+          "name": "Mehmet C. Vuran"
+        },
+        {
+          "id": "2974236968",
+          "name": "Shantidev Mohanty"
+        }
+      ],
+      "keywords": [
+        "Spectrum management",
+        "Cognitive radio",
+        "Open spectrum",
+        "Cognitive network",
+        "Frequency allocation",
+        "Wireless network"
+      ],
+      "references": [
+        "2071707134"
+      ],
+      "global_pagerank": 1.936196668602226e-05
+    },
+    {
+      "id": "2138363365",
+      "title": "Aspect-oriented programming",
+      "venue": "International Conference on Software Engineering",
+      "year": 2005,
+      "n_citation": 4853,
+      "authors": [
+        {
+          "id": "562619066",
+          "name": "Gregor Kiczales"
+        }
+      ],
+      "keywords": [
+        "Aspect-oriented software development",
+        "Join point",
+        "Aspect-oriented programming",
+        "Object-oriented programming",
+        "Software development",
+        "Mixin"
+      ],
+      "references": [],
+      "global_pagerank": 1.9233855880701056e-05
+    },
+    {
+      "id": "1501731334",
+      "title": "DESIGN AND SYNTHESIS OF SYNCHRONIZATION SKELETONS USING BRANCHING TIME TEMPORAL LOGIC",
+      "venue": "25 Years of Model Checking",
+      "year": 2008,
+      "n_citation": 2238,
+      "authors": [
+        {
+          "id": "2129477832",
+          "name": "Edmund M. Clarke"
+        },
+        {
+          "id": "2115834734",
+          "name": "E. Allen Emerson"
+        }
+      ],
+      "keywords": [
+        "Synchronization (computer science)",
+        "Synchronization",
+        "Critical section",
+        "Temporal logic",
+        "Computation tree logic",
+        "Alternating-time Temporal Logic"
+      ],
+      "references": [],
+      "global_pagerank": 1.8704406036135787e-05
+    },
+    {
+      "id": "2168356304",
+      "title": "Object Detection with Discriminatively Trained Part-Based Models",
+      "venue": "IEEE Transactions on Pattern Analysis and Machine Intelligence",
+      "year": 2010,
+      "n_citation": 6518,
+      "authors": [
+        {
+          "id": "155174508",
+          "name": "P F Felzenszwalb"
+        },
+        {
+          "id": "2473549963",
+          "name": "R B Girshick"
+        },
+        {
+          "id": "2140912314",
+          "name": "D McAllester"
+        },
+        {
+          "id": "1603383808",
+          "name": "D Ramanan"
+        }
+      ],
+      "keywords": [
+        "Probabilistic latent semantic analysis",
+        "Latent variable",
+        "Viola–Jones object detection framework",
+        "Object detection",
+        "Support vector machine",
+        "Discriminative model"
+      ],
+      "references": [
+        "2161969291",
+        "2145072179",
+        "2151103935"
+      ],
+      "global_pagerank": 1.772346358170358e-05
+    },
+    {
+      "id": "2095705004",
+      "title": "Dropout: a simple way to prevent neural networks from overfitting",
+      "venue": "Journal of Machine Learning Research",
+      "year": 2014,
+      "n_citation": 10330,
+      "authors": [
+        {
+          "id": "2191276622",
+          "name": "Nitish Srivastava"
+        },
+        {
+          "id": "563069026",
+          "name": "Geoffrey Hinton"
+        },
+        {
+          "id": "1171453863",
+          "name": "Alex Krizhevsky"
+        },
+        {
+          "id": "215131072",
+          "name": "Ilya Sutskever"
+        },
+        {
+          "id": "2031945151",
+          "name": "Ruslan Salakhutdinov"
+        }
+      ],
+      "keywords": [
+        "Overfitting",
+        "Deep learning",
+        "Convolutional neural network",
+        "Supervised learning",
+        "Types of artificial neural networks",
+        "Artificial neural network"
+      ],
+      "references": [
+        "2136922672",
+        "2156163116",
+        "2053229256",
+        "2618530766",
+        "2294059674",
+        "2147800946"
+      ],
+      "global_pagerank": 1.746876437574847e-05
+    },
+    {
+      "id": "1677409904",
+      "title": "SURF: speeded up robust features",
+      "venue": "European Conference on Computer Vision",
+      "year": 2006,
+      "n_citation": 8915,
+      "authors": [
+        {
+          "id": "2250926392",
+          "name": "Herbert Bay"
+        },
+        {
+          "id": "1965883356",
+          "name": "Tinne Tuytelaars"
+        },
+        {
+          "id": "2103920730",
+          "name": "Luc Van Gool"
+        }
+      ],
+      "keywords": [
+        "Scale-invariant feature transform",
+        "GLOH",
+        "Interest point detection",
+        "Robustness (computer science)",
+        "Hessian affine region detector",
+        "Principal curvature-based region detector"
+      ],
+      "references": [
+        "2177274842",
+        "2151103935",
+        "2145072179",
+        "2172188317"
+      ],
+      "global_pagerank": 1.73869984058163e-05
+    },
+    {
+      "id": "1614298861",
+      "title": "Efficient Estimation of Word Representations in Vector Space",
+      "venue": "International Conference on Learning Representations",
+      "year": 2013,
+      "n_citation": 8172,
+      "authors": [
+        {
+          "id": "292626543",
+          "name": "Tomas Mikolov"
+        },
+        {
+          "id": "2146330397",
+          "name": "Kai Chen"
+        },
+        {
+          "id": "1994222016",
+          "name": "Greg S. Corrado"
+        },
+        {
+          "id": "2429370538",
+          "name": "Jeffrey Dean"
+        }
+      ],
+      "keywords": [
+        "Word2vec",
+        "Word embedding",
+        "Vector space",
+        "Distributional semantics",
+        "Pattern recognition",
+        "Machine learning"
+      ],
+      "references": [],
+      "global_pagerank": 1.7379132955552777e-05
+    },
+    {
+      "id": "1566135517",
+      "title": "Modeling the Shape of the Scene: A Holistic Representation of the Spatial Envelope",
+      "venue": "International Journal of Computer Vision",
+      "year": 2001,
+      "n_citation": 4840,
+      "authors": [
+        {
+          "id": "2291917982",
+          "name": "Aude Oliva"
+        },
+        {
+          "id": "2157095084",
+          "name": "Antonio Torralba"
+        }
+      ],
+      "keywords": [
+        "Scene statistics",
+        "Naturalness",
+        "Categorization",
+        "LabelMe",
+        "Segmentation",
+        "Computer vision"
+      ],
+      "references": [],
+      "global_pagerank": 1.6916688002692065e-05
+    },
+    {
+      "id": "2949650786",
+      "title": "Deep Residual Learning for Image Recognition",
+      "venue": "arXiv: Computer Vision and Pattern Recognition",
+      "year": 2015,
+      "n_citation": 10382,
+      "authors": [
+        {
+          "id": "2164292938",
+          "name": "Kaiming He"
+        },
+        {
+          "id": "2499063207",
+          "name": "Xiangyu Zhang"
+        },
+        {
+          "id": "2119543935",
+          "name": "Shaoqing Ren"
+        },
+        {
+          "id": "2200192130",
+          "name": "Jian Sun"
+        }
+      ],
+      "keywords": [
+        "Residual",
+        "Artificial neural network",
+        "Vanishing gradient problem",
+        "Object detection",
+        "Test set",
+        "Pattern recognition"
+      ],
+      "references": [
+        "2064675550",
+        "1799366690",
+        "2102605133",
+        "1904365287",
+        "1665214252",
+        "2179352600",
+        "2125930537",
+        "2097117768",
+        "2147800946",
+        "2163605009",
+        "2294059674",
+        "2031489346"
+      ],
+      "global_pagerank": 1.666385863431066e-05
+    },
+    {
+      "id": "2117539524",
+      "title": "ImageNet Large Scale Visual Recognition Challenge",
+      "venue": "International Journal of Computer Vision",
+      "year": 2015,
+      "n_citation": 9647,
+      "authors": [
+        {
+          "id": "283042521",
+          "name": "Olga Russakovsky"
+        },
+        {
+          "id": "2608828817",
+          "name": "Jia Deng"
+        },
+        {
+          "id": "2123144340",
+          "name": "Hao Su"
+        },
+        {
+          "id": "2097884925",
+          "name": "Jonathan Krause"
+        },
+        {
+          "id": "2113134335",
+          "name": "Sanjeev Satheesh"
+        },
+        {
+          "id": "2501619776",
+          "name": "Sean Ma"
+        }
+      ],
+      "keywords": [
+        "Object detection",
+        "Cognitive neuroscience of visual object recognition",
+        "Contextual image classification",
+        "Theano",
+        "Machine learning",
+        "Categorical variable"
+      ],
+      "references": [
+        "2155893237",
+        "1686810756",
+        "2151103935",
+        "2110764733",
+        "2618530766",
+        "2088049833",
+        "1614298861",
+        "1566135517",
+        "2168356304",
+        "2108598243",
+        "2179352600",
+        "1799366690",
+        "1904365287",
+        "2031489346",
+        "2053229256",
+        "2162915993",
+        "2102605133"
+      ],
+      "global_pagerank": 1.6422011940902063e-05
+    },
+    {
+      "id": "2122496159",
+      "title": "Femtocell networks: a survey",
+      "venue": "IEEE Communications Magazine",
+      "year": 2008,
+      "n_citation": 2806,
+      "authors": [
+        {
+          "id": "2168101772",
+          "name": "V. Chandrasekhar"
+        },
+        {
+          "id": "2133260760",
+          "name": "J. Andrews"
+        },
+        {
+          "id": "2759824763",
+          "name": "A. Gatherer"
+        }
+      ],
+      "keywords": [
+        "Femtocell",
+        "Macrocell",
+        "Data access",
+        "Wireless",
+        "Base station",
+        "Throughput"
+      ],
+      "references": [],
+      "global_pagerank": 1.6362446758905556e-05
+    },
+    {
+      "id": "2194775991",
+      "title": "Deep Residual Learning for Image Recognition",
+      "venue": "Computer Vision and Pattern Recognition",
+      "year": 2016,
+      "n_citation": 15184,
+      "authors": [
+        {
+          "id": "2164292938",
+          "name": "Kaiming He"
+        },
+        {
+          "id": "2499063207",
+          "name": "Xiangyu Zhang"
+        },
+        {
+          "id": "2119543935",
+          "name": "Shaoqing Ren"
+        },
+        {
+          "id": "2200192130",
+          "name": "Jian Sun"
+        }
+      ],
+      "keywords": [
+        "Residual",
+        "Convolutional neural network",
+        "Artificial neural network",
+        "Object detection",
+        "Test set",
+        "Pattern recognition"
+      ],
+      "references": [
+        "2117539524",
+        "2294059674",
+        "2147800946",
+        "2097117768",
+        "2125930537",
+        "1904365287",
+        "2031489346",
+        "1799366690",
+        "2155893237",
+        "2102605133",
+        "2618530766",
+        "2064675550",
+        "2179352600",
+        "1665214252"
+      ],
+      "global_pagerank": 1.6167615928915838e-05
+    },
+    {
+      "id": "2155893237",
+      "title": "Caffe: Convolutional Architecture for Fast Feature Embedding",
+      "venue": "ACM Multimedia",
+      "year": 2014,
+      "n_citation": 6860,
+      "authors": [
+        {
+          "id": "2102002796",
+          "name": "Yangqing Jia"
+        },
+        {
+          "id": "662858474",
+          "name": "Evan Shelhamer"
+        },
+        {
+          "id": "2133088636",
+          "name": "Jeff Donahue"
+        },
+        {
+          "id": "668812493",
+          "name": "Sergey Karayev"
+        },
+        {
+          "id": "2106816141",
+          "name": "Jonathan Long"
+        },
+        {
+          "id": "2473549963",
+          "name": "Ross Girshick"
+        }
+      ],
+      "keywords": [
+        "Deep learning",
+        "Theano",
+        "CUDA",
+        "Python (programming language)",
+        "Convolutional neural network",
+        "Cloud computing"
+      ],
+      "references": [
+        "2618530766",
+        "2088049833",
+        "2102605133"
+      ],
+      "global_pagerank": 1.6151540317916614e-05
+    },
+    {
+      "id": "2177274842",
+      "title": "A performance evaluation of local descriptors",
+      "venue": "IEEE Transactions on Pattern Analysis and Machine Intelligence",
+      "year": 2005,
+      "n_citation": 5548,
+      "authors": [
+        {
+          "id": "2055936324",
+          "name": "K. Mikolajczyk"
+        },
+        {
+          "id": "2111851554",
+          "name": "C. Schmid"
+        }
+      ],
+      "keywords": [
+        "Principal curvature-based region detector",
+        "Hessian affine region detector",
+        "GLOH",
+        "Interest point detection",
+        "Scale-invariant feature transform",
+        "Shape context"
+      ],
+      "references": [
+        "2151103935",
+        "2145072179",
+        "2172188317"
+      ],
+      "global_pagerank": 1.582324900246317e-05
+    },
+    {
+      "id": "2031489346",
+      "title": "The Pascal Visual Object Classes (VOC) Challenge",
+      "venue": "International Journal of Computer Vision",
+      "year": 2010,
+      "n_citation": 5556,
+      "authors": [
+        {
+          "id": "1970013226",
+          "name": "Mark Everingham"
+        },
+        {
+          "id": "2103920730",
+          "name": "Luc Gool"
+        },
+        {
+          "id": "2114683746",
+          "name": "Christopher K. Williams"
+        },
+        {
+          "id": "2140907548",
+          "name": "John Winn"
+        },
+        {
+          "id": "2469405535",
+          "name": "Andrew Zisserman"
+        }
+      ],
+      "keywords": [
+        "Object detection",
+        "Cognitive neuroscience of visual object recognition",
+        "Image processing",
+        "Machine learning",
+        "Computer vision",
+        "Computer science"
+      ],
+      "references": [
+        "2110764733",
+        "2151103935",
+        "2161969291",
+        "2162915993"
+      ],
+      "global_pagerank": 1.5411904666539145e-05
+    },
+    {
+      "id": "2097117768",
+      "title": "Going deeper with convolutions",
+      "venue": "Computer Vision and Pattern Recognition",
+      "year": 2015,
+      "n_citation": 8548,
+      "authors": [
+        {
+          "id": "331124168",
+          "name": "Christian Szegedy"
+        },
+        {
+          "id": "2617788377",
+          "name": "Wei Liu"
+        },
+        {
+          "id": "2102002796",
+          "name": "Yangqing Jia"
+        },
+        {
+          "id": "37905947",
+          "name": "Pierre Sermanet"
+        },
+        {
+          "id": "2430826622",
+          "name": "Scott Reed"
+        },
+        {
+          "id": "2036321405",
+          "name": "Dragomir Anguelov"
+        }
+      ],
+      "keywords": [
+        "Convolutional neural network",
+        "Artificial neural network",
+        "Contextual image classification",
+        "Hebbian theory",
+        "Object detection",
+        "Architecture"
+      ],
+      "references": [
+        "2618530766",
+        "2102605133",
+        "1904365287",
+        "2147800946"
+      ],
+      "global_pagerank": 1.4524701491653972e-05
+    },
+    {
+      "id": "2172188317",
+      "title": "Scale & Affine Invariant Interest Point Detectors",
+      "venue": "International Journal of Computer Vision",
+      "year": 2004,
+      "n_citation": 2913,
+      "authors": [
+        {
+          "id": "2055936324",
+          "name": "Krystian Mikolajczyk"
+        },
+        {
+          "id": "2111851554",
+          "name": "Cordelia Schmid"
+        }
+      ],
+      "keywords": [
+        "Harris affine region detector",
+        "Affine shape adaptation",
+        "Hessian affine region detector",
+        "Affine transformation",
+        "Affine combination",
+        "Affine plane"
+      ],
+      "references": [],
+      "global_pagerank": 1.3350341485110797e-05
+    },
+    {
+      "id": "2110764733",
+      "title": "LabelMe: A Database and Web-Based Tool for Image Annotation",
+      "venue": "International Journal of Computer Vision",
+      "year": 2008,
+      "n_citation": 1946,
+      "authors": [
+        {
+          "id": "2667077469",
+          "name": "Bryan C. Russell"
+        },
+        {
+          "id": "2157095084",
+          "name": "Antonio Torralba"
+        },
+        {
+          "id": "2167731548",
+          "name": "Kevin P. Murphy"
+        },
+        {
+          "id": "2112716162",
+          "name": "William T. Freeman"
+        }
+      ],
+      "keywords": [
+        "Image retrieval",
+        "LabelMe",
+        "Automatic image annotation",
+        "Object detection",
+        "Supervised learning",
+        "WordNet"
+      ],
+      "references": [
+        "1566135517"
+      ],
+      "global_pagerank": 1.297038388890604e-05
+    },
+    {
+      "id": "2136235822",
+      "title": "Sparse representations in unions of bases",
+      "venue": "IEEE Transactions on Information Theory",
+      "year": 2003,
+      "n_citation": 785,
+      "authors": [
+        {
+          "id": "60375861",
+          "name": "R. Gribonval"
+        },
+        {
+          "id": "2136073890",
+          "name": "M. Nielsen"
+        }
+      ],
+      "keywords": [
+        "Sparse approximation",
+        "Orthonormal basis",
+        "Optimization problem",
+        "Sparse matrix",
+        "Linear programming",
+        "Discrete mathematics"
+      ],
+      "references": [
+        "2099641086"
+      ],
+      "global_pagerank": 1.2532019350324977e-05
+    },
+    {
+      "id": "1665214252",
+      "title": "Rectified Linear Units Improve Restricted Boltzmann Machines",
+      "venue": "International Conference on Machine Learning",
+      "year": 2010,
+      "n_citation": 4056,
+      "authors": [
+        {
+          "id": "2467868669",
+          "name": "Vinod Nair"
+        },
+        {
+          "id": "563069026",
+          "name": "Geoffrey E. Hinton"
+        }
+      ],
+      "keywords": [
+        "Boltzmann machine",
+        "Rectifier (neural networks)",
+        "Vanishing gradient problem",
+        "Cognitive neuroscience of visual object recognition",
+        "Binary number",
+        "Sigmoid function"
+      ],
+      "references": [
+        "2136922672"
+      ],
+      "global_pagerank": 1.2313031521120748e-05
+    },
+    {
+      "id": "2156163116",
+      "title": "Best practices for convolutional neural networks applied to visual document analysis",
+      "venue": "International Conference on Document Analysis and Recognition",
+      "year": 2003,
+      "n_citation": 1240,
+      "authors": [
+        {
+          "id": "2464094287",
+          "name": "P.Y. Simard"
+        },
+        {
+          "id": "2087174174",
+          "name": "D. Steinkraus"
+        },
+        {
+          "id": "2116698004",
+          "name": "J.C. Platt"
+        }
+      ],
+      "keywords": [
+        "Convolutional neural network",
+        "MNIST database",
+        "Artificial neural network",
+        "Handwriting recognition",
+        "Machine learning",
+        "Computer science"
+      ],
+      "references": [],
+      "global_pagerank": 1.1746060404844411e-05
+    },
+    {
+      "id": "2145072179",
+      "title": "PCA-SIFT: a more distinctive representation for local image descriptors",
+      "venue": "Computer Vision and Pattern Recognition",
+      "year": 2004,
+      "n_citation": 2582,
+      "authors": [
+        {
+          "id": "2247014722",
+          "name": "Yan Ke"
+        },
+        {
+          "id": "1436821675",
+          "name": "R. Sukthankar"
+        }
+      ],
+      "keywords": [
+        "Principal curvature-based region detector",
+        "Feature detection (computer vision)",
+        "GLOH",
+        "Image gradient",
+        "Feature extraction",
+        "Scale-invariant feature transform"
+      ],
+      "references": [
+        "2151103935"
+      ],
+      "global_pagerank": 9.62700597792192e-06
+    },
+    {
+      "id": "2088049833",
+      "title": "Selective Search for Object Recognition",
+      "venue": "International Journal of Computer Vision",
+      "year": 2013,
+      "n_citation": 2521,
+      "authors": [
+        {
+          "id": "2015890786",
+          "name": "J. R. Uijlings"
+        },
+        {
+          "id": "2974288759",
+          "name": "K. E. Sande"
+        },
+        {
+          "id": "1935704050",
+          "name": "T. Gevers"
+        },
+        {
+          "id": "92229816",
+          "name": "A. W. Smeulders"
+        }
+      ],
+      "keywords": [
+        "Beam search",
+        "Brute-force search",
+        "Cognitive neuroscience of visual object recognition",
+        "Active appearance model",
+        "Segmentation",
+        "Software"
+      ],
+      "references": [
+        "2168356304",
+        "2161969291",
+        "2031489346",
+        "2162915993",
+        "2151103935"
+      ],
+      "global_pagerank": 8.942084132348623e-06
+    },
+    {
+      "id": "2166049352",
+      "title": "Learning generative visual models from few training examples: An incremental Bayesian approach tested on 101 object categories",
+      "venue": "Computer Vision and Image Understanding",
+      "year": 2007,
+      "n_citation": 1291,
+      "authors": [
+        {
+          "id": "1984838606",
+          "name": "Li Fei-Fei"
+        },
+        {
+          "id": "2166320536",
+          "name": "Rob Fergus"
+        },
+        {
+          "id": "2108025540",
+          "name": "Pietro Perona"
+        }
+      ],
+      "keywords": [
+        "Generative model",
+        "Learning object",
+        "Caltech 101",
+        "Bayesian inference",
+        "Cognitive neuroscience of visual object recognition",
+        "Categorization"
+      ],
+      "references": [],
+      "global_pagerank": 8.596444693652131e-06
+    },
+    {
+      "id": "2179352600",
+      "title": "Spatial Pyramid Pooling in Deep Convolutional Networks for Visual Recognition",
+      "venue": "European Conference on Computer Vision",
+      "year": 2014,
+      "n_citation": 1532,
+      "authors": [
+        {
+          "id": "2164292938",
+          "name": "Kaiming He"
+        },
+        {
+          "id": "2499063207",
+          "name": "Xiangyu Zhang"
+        },
+        {
+          "id": "2119543935",
+          "name": "Shaoqing Ren"
+        },
+        {
+          "id": "2200192130",
+          "name": "Jian Sun"
+        }
+      ],
+      "keywords": [
+        "Convolutional neural network",
+        "Contextual image classification",
+        "Pooling",
+        "Pyramid",
+        "Pattern recognition",
+        "Computer vision"
+      ],
+      "references": [
+        "1686810756",
+        "2618530766",
+        "2166049352",
+        "2147800946",
+        "2117539524",
+        "2168356304",
+        "2151103935",
+        "1799366690",
+        "2102605133",
+        "2108598243",
+        "2162915993",
+        "2153635508",
+        "2161969291",
+        "2031489346"
+      ],
+      "global_pagerank": 6.7838447071518466e-06
+    },
+    {
+      "id": "2294059674",
+      "title": "Maxout Networks",
+      "venue": "International Conference on Machine Learning",
+      "year": 2013,
+      "n_citation": 1134,
+      "authors": [
+        {
+          "id": "1822555116",
+          "name": "Ian Goodfellow"
+        },
+        {
+          "id": "15795219",
+          "name": "David Warde-Farley"
+        },
+        {
+          "id": "2668737056",
+          "name": "Mehdi Mirza"
+        },
+        {
+          "id": "2328522601",
+          "name": "Aaron Courville"
+        },
+        {
+          "id": "161269817",
+          "name": "Yoshua Bengio"
+        }
+      ],
+      "keywords": [
+        "MNIST database",
+        "Machine learning",
+        "Computer science",
+        "Artificial intelligence"
+      ],
+      "references": [
+        "1904365287",
+        "2618530766"
+      ],
+      "global_pagerank": 6.780282000488937e-06
+    },
+    {
+      "id": "1799366690",
+      "title": "Network In Network",
+      "venue": "arXiv: Neural and Evolutionary Computing",
+      "year": 2013,
+      "n_citation": 1386,
+      "authors": [
+        {
+          "id": "2598034946",
+          "name": "Min Lin"
+        },
+        {
+          "id": "2943953675",
+          "name": "Qiang Chen"
+        },
+        {
+          "id": "2144833106",
+          "name": "Shuicheng Yan"
+        }
+      ],
+      "keywords": [
+        "Multilayer perceptron",
+        "Activation function",
+        "Artificial neural network",
+        "MNIST database",
+        "Overfitting",
+        "Linear filter"
+      ],
+      "references": [
+        "1904365287"
+      ],
+      "global_pagerank": 5.924984972557273e-06
+    },
+    {
+      "id": "2053229256",
+      "title": "High-dimensional signature compression for large-scale image classification",
+      "venue": "Computer Vision and Pattern Recognition",
+      "year": 2011,
+      "n_citation": 215,
+      "authors": [
+        {
+          "id": "2236047898",
+          "name": "Jorge Sanchez"
+        },
+        {
+          "id": "727759358",
+          "name": "Florent Perronnin"
+        }
+      ],
+      "keywords": [
+        "Lossy compression",
+        "Dimensionality reduction",
+        "Data compression",
+        "Contextual image classification",
+        "Hash function",
+        "Curse of dimensionality"
+      ],
+      "references": [
+        "2162915993",
+        "2108598243"
+      ],
+      "global_pagerank": 5.486927164307904e-06
+    },
+    {
+      "id": "2125930537",
+      "title": "Exact solutions to the nonlinear dynamics of learning in deep linear neural networks",
+      "venue": "arXiv: Neural and Evolutionary Computing",
+      "year": 2013,
+      "n_citation": 447,
+      "authors": [
+        {
+          "id": "2000247982",
+          "name": "Andrew M. Saxe"
+        },
+        {
+          "id": "2129568668",
+          "name": "James L. McClelland"
+        },
+        {
+          "id": "2275320817",
+          "name": "Surya Ganguli"
+        }
+      ],
+      "keywords": [
+        "Artificial neural network",
+        "Deep learning",
+        "Nonlinear system",
+        "Gradient descent",
+        "Convergence (routing)",
+        "Edge of chaos"
+      ],
+      "references": [],
+      "global_pagerank": 4.31526241328079e-06
+    },
+    {
+      "id": "2963403868",
+      "title": "Attention is all you need",
+      "venue": "Neural Information Processing Systems",
+      "year": 2017,
+      "n_citation": 2034,
+      "authors": [
+        {
+          "id": "2171687631",
+          "name": "Ashish Vaswani"
+        },
+        {
+          "id": "2496873187",
+          "name": "Noam Shazeer"
+        },
+        {
+          "id": "2625834147",
+          "name": "Niki Parmar"
+        },
+        {
+          "id": "2226984371",
+          "name": "Jakob Uszkoreit"
+        },
+        {
+          "id": "2624808693",
+          "name": "Llion Jones"
+        },
+        {
+          "id": "2626656444",
+          "name": "Aidan N. Gomez"
+        }
+      ],
+      "keywords": [
+        "Machine translation",
+        "Encoder",
+        "Convolutional neural network",
+        "Network architecture",
+        "Machine learning",
+        "Parallelizable manifold"
+      ],
+      "references": [
+        "1522301498",
+        "2949650786",
+        "2064675550",
+        "2095705004"
+      ],
+      "global_pagerank": 9.532741555200607e-07
+    }
+  ],
+  "anomalies": [
+    {
+      "Paper ID": "2124961001",
+      "Title": "Subpixel Alignment of MRI Data Under Cartesian and Log-Polar Sampling",
+      "Venue": "International Conference on Pattern Recognition",
+      "Year": 2006,
+      "Citations": 10,
+      "Observed PageRank": 3.457425172955979e-08,
+      "Anomaly Ratio": "0.13x",
+      "Verdict": "🚨 Citation Inflation Suspect"
+    },
+    {
+      "Paper ID": "2126013273",
+      "Title": "QoS Control of Real-Time Data Services under Uncertain Workload",
+      "Venue": "Unknown",
+      "Year": 2007,
+      "Citations": 12,
+      "Observed PageRank": 3.523695640036955e-08,
+      "Anomaly Ratio": "0.13x",
+      "Verdict": "🚨 Citation Inflation Suspect"
+    },
+    {
+      "Paper ID": "2099930067",
+      "Title": "Using Calibrated Camera for Euclidean Path Modeling",
+      "Venue": "International Conference on Image Processing",
+      "Year": 2007,
+      "Citations": 10,
+      "Observed PageRank": 3.457425172955979e-08,
+      "Anomaly Ratio": "0.13x",
+      "Verdict": "🚨 Citation Inflation Suspect"
+    },
+    {
+      "Paper ID": "2105926775",
+      "Title": "A Representation Scheme for Description and Reconstruction of Object Configurations Based on Qualitative Relations",
+      "Venue": "Unknown",
+      "Year": 2008,
+      "Citations": 14,
+      "Observed PageRank": 3.6357786541813676e-08,
+      "Anomaly Ratio": "0.15x",
+      "Verdict": "🚨 Citation Inflation Suspect"
+    },
+    {
+      "Paper ID": "2164345023",
+      "Title": "View-Invariant Action Recognition Using Rank Constraint",
+      "Venue": "International Conference on Pattern Recognition",
+      "Year": 2010,
+      "Citations": 11,
+      "Observed PageRank": 3.497504984907159e-08,
+      "Anomaly Ratio": "0.17x",
+      "Verdict": "🚨 Citation Inflation Suspect"
+    },
+    {
+      "Paper ID": "2125913808",
+      "Title": "Management of Real-Time Data Consistency and Transient Overloads in Embedded Systems",
+      "Venue": "Unknown",
+      "Year": 2007,
+      "Citations": 15,
+      "Observed PageRank": 3.785622523028318e-08,
+      "Anomaly Ratio": "0.17x",
+      "Verdict": "🚨 Citation Inflation Suspect"
+    },
+    {
+      "Paper ID": "2107977154",
+      "Title": "Interpretations of Sets of Conditions",
+      "Venue": "Journal of Symbolic Logic",
+      "Year": 1954,
+      "Citations": 1,
+      "Observed PageRank": 0.00011210654678437621,
+      "Anomaly Ratio": "3043.08x",
+      "Verdict": "💎 Hidden Gem (cited by influential papers)"
+    },
+    {
+      "Paper ID": "2078034419",
+      "Title": "Chipnet: an optical network of terminals and workstations",
+      "Venue": "Computer Networks and Isdn Systems",
+      "Year": 1988,
+      "Citations": 3,
+      "Observed PageRank": 8.312872774104675e-05,
+      "Anomaly Ratio": "2480.48x",
+      "Verdict": "💎 Hidden Gem (cited by influential papers)"
+    },
+    {
+      "Paper ID": "2011923756",
+      "Title": "Prolongations and stability analysis via lyapunov functions of dynamical polysystems",
+      "Venue": "Theory of Computing Systems / Mathematical Systems Theory",
+      "Year": 1987,
+      "Citations": 2,
+      "Observed PageRank": 2.656130194966771e-05,
+      "Anomaly Ratio": "971.67x",
+      "Verdict": "💎 Hidden Gem (cited by influential papers)"
+    },
+    {
+      "Paper ID": "1992552684",
+      "Title": "Real time computer communications and the public interest",
+      "Venue": "National Computer Conference",
+      "Year": 1968,
+      "Citations": 1,
+      "Observed PageRank": 4.468102963775788e-05,
+      "Anomaly Ratio": "945.54x",
+      "Verdict": "💎 Hidden Gem (cited by influential papers)"
+    },
+    {
+      "Paper ID": "172590924",
+      "Title": "Rechenzeitenvergleich bei Digitalrechnern",
+      "Venue": "Computing",
+      "Year": 1970,
+      "Citations": 1,
+      "Observed PageRank": 3.6970740908623916e-05,
+      "Anomaly Ratio": "904.81x",
+      "Verdict": "💎 Hidden Gem (cited by influential papers)"
+    },
+    {
+      "Paper ID": "2126785155",
+      "Title": "State learning and mixing in entropy of hidden Markov processes and the Gilbert-Elliott channel",
+      "Venue": "IEEE Transactions on Information Theory",
+      "Year": 1999,
+      "Citations": 11,
+      "Observed PageRank": 4.318972990224759e-05,
+      "Anomaly Ratio": "750.00x",
+      "Verdict": "💎 Hidden Gem (cited by influential papers)"
+    }
+  ]
+}
