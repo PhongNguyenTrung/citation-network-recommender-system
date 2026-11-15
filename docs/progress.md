@@ -20,8 +20,8 @@ File này giúp nắm nhanh: **đang ở đâu → đã làm gì → làm gì ti
 | **ALS (Track B) & Hybrid Code** | ✅ Xong | `42.230.238` tương tác (`430.930 user × 373.213 item`, `38,6 MB @ rank=12`), fit `108,5s` |
 | **Hybrid + Ablation (`04_hybrid_recommender`)** | ✅ Xong | Full Hybrid đạt `P@10 = 0.1273`, `NDCG@10 = 0.1303`, `HitRate@10 = 60.0%` (`nb_4_result.md`) |
 | Tầng `features/` (5 tính năng) | ✅ Đã đồng bộ | Dùng `PageRankAnalyzer`, `CommunityDetector`, `MotifAnalyzer` (chạy được trên cả Serverless & Local không cần GraphFrames) |
-| Benchmark khả năng mở rộng | ⚪ Chưa làm | Tuần 6–7 |
-| Streamlit demo trên dữ liệu thật | ⚪ Chưa làm | Hiện chỉ đọc `sample_papers.json` |
+| **Benchmark khả năng mở rộng (`05_scalability_benchmark`)** | ✅ Xong | Cạnh tăng `6,25×` (`7,29M` → `45,56M`) nhưng tổng thời gian chỉ tăng `2,46×` (`112,4s` → `276,0s`, `nb_5_result.md`) |
+| Streamlit demo trên dữ liệu thật | ⚪ Đang làm | Tiếp theo: xuất snapshot DBLP V12 thật cho `streamlit_app/app.py` |
 | Báo cáo cuối kỳ | ⚪ Chưa làm | Tuần 8 |
 
 ---

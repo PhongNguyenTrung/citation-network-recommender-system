@@ -11,6 +11,7 @@ Free Edition (Serverless, catalog `workspace.default`).
 | 2 | `02_eda_aminer` | `papers`, `citations` | (chỉ thống kê) |
 | 3 | `03_graph_analytics` | `papers`, `citations` | `global_pagerank`, `communities`, `pagerank_anomalies` |
 | 4 | `04_hybrid_recommender` | `papers`, `citations`, `global_pagerank`, `communities`, `pagerank_anomalies` | `als_train_interactions`, `als_user_factors`, `als_item_factors` |
+| 5 | `05_scalability_benchmark` | `papers`, `citations`, `als_train_interactions` | (chỉ đo thời gian & thông lượng 3 tầng quy mô) |
 
 `01_databricks_quickstart` chỉ chạy trên dữ liệu mẫu trong repo, độc lập với các bước trên.
 
