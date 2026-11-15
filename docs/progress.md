@@ -15,14 +15,14 @@ File này giúp nắm nhanh: **đang ở đâu → đã làm gì → làm gì ti
 | EDA (notebook 02) | ✅ Xong | Mật độ ≈ 1,9·10⁻⁶ |
 | Global PageRank, PPR, LPA | ✅ Xong | PageRank ~69 s, LPA ~99 s trên Serverless; Spearman 0,8977 |
 | Research gaps, reciprocal/cartel, anomalies | ✅ Xong | Đánh giá so với null model (xem mục 3) |
-| Slide báo cáo & kết quả (4 trang) | ✅ Xong | `docs/report/slides_recsys.tex` & PDF đã bổ sung kết quả thực nghiệm (Trang 4) |
+| Slide báo cáo & kết quả (6 trang) | ✅ Xong | `docs/report/slides_recsys.tex` & `2570047-NguyenTrungPhong-citation-network-recommeder-system.pdf` |
 | **ALS Smoke Test (Notebook 04a)** | ✅ PASS cả 3 test | Test A (25,1s), Test B (35,3s, `itemFactors=OK`), Test C (46,2s) |
 | **ALS (Track B) & Hybrid Code** | ✅ Xong | `42.230.238` tương tác (`430.930 user × 373.213 item`, `38,6 MB @ rank=12`), fit `108,5s` |
-| **Hybrid + Ablation (`04_hybrid_recommender`)** | ✅ Xong | Full Hybrid đạt `P@10 = 0.1273`, `NDCG@10 = 0.1303`, `HitRate@10 = 60.0%` (`nb_4_result.md`) |
+| **Hybrid + Ablation (`04_hybrid_recommender`)** | ✅ Xong | Full-Catalog (`373.213` bài): Cấu hình đề xuất `Exp 3 (ALS + PPR)` đạt `P@10 = 0.0333` (`8,3×` Popularity, `+78,1%` vs ALS có ý nghĩa thống kê CI 95%; `+22,0%` vs PPR chưa có ý nghĩa thống kê ở `N=150`); Recency (`Exp 4`) không cải thiện xếp hạng (`nb_4_result.md`) |
 | Tầng `features/` (5 tính năng) | ✅ Đã đồng bộ | Dùng `PageRankAnalyzer`, `CommunityDetector`, `MotifAnalyzer` (chạy được trên cả Serverless & Local không cần GraphFrames) |
 | **Benchmark khả năng mở rộng (`05_scalability_benchmark`)** | ✅ Xong | Cạnh tăng `6,25×` (`7,29M` → `45,56M`) nhưng tổng thời gian chỉ tăng `2,46×` (`112,4s` → `276,0s`, `nb_5_result.md`) |
-| **Streamlit demo trên dữ liệu thật (`streamlit_app/app.py`)** | ✅ Xong | Đọc snapshot thật `data/sample/dblp_v12_snapshot.json` (62 bài báo DBLP V12, 169 cạnh, Case Study 7/10 hits, Gaps, Anomalies, Ablation & Scalability) |
-| Báo cáo cuối kỳ | ⚪ Chưa làm | Tuần 8 |
+| **Streamlit demo trên dữ liệu thật (`streamlit_app/app.py`)** | ✅ Xong | Giao diện ECharts Dense Dashboard (2 chế độ: Snapshot DBLP V12 & Live Databricks Serverless) |
+| **Báo cáo kỹ thuật cuối kỳ (Tiếng Việt, 14 trang)** | ✅ Xong | `docs/report/final_report.tex` & `2570047-NguyenTrungPhong-BaoCaoCuoiKy-BigData.pdf` |
 
 ---
 
@@ -44,13 +44,15 @@ File này giúp nắm nhanh: **đang ở đâu → đã làm gì → làm gì ti
 - [x] **4. Notebook `04_hybrid_recommender.py` (kết quả lưu tại `nb_4_result.md`):**
   - [x] Lưu bảng `als_train_interactions`, `als_user_factors`, `als_item_factors` ra Delta Lake trên Databricks Serverless.
   - [x] Tính điểm PPR cục bộ 2 bước (1-hop trích dẫn trực tiếp + 2-hop Bibliographic Coupling + Global PageRank) và chuẩn hóa Min-Max về `[0, 1]`.
-  - [x] Ablation 4 cấu hình (`N = 150` nhà nghiên cứu, `30.607` cặp ứng viên):
-    - **Exp 1 (PPR-only):** `P@10 = 0.0473`, `NDCG@10 = 0.0508`, `HitRate@10 = 30.00%`
-    - **Exp 2 (ALS-only):** `P@10 = 0.1047`, `NDCG@10 = 0.1099`, `HitRate@10 = 51.33%`
-    - **Exp 3 (Hybrid ALS + PPR):** `P@10 = 0.1267`, `NDCG@10 = 0.1237`, `HitRate@10 = 57.33%`
-    - **Exp 4 (Hybrid + Recency):** `P@10 = 0.1273`, `NDCG@10 = 0.1303`, `HitRate@10 = 60.00%`
+  - [x] Ablation Full-Catalog (`373.213` bài báo, `N = 150` nhà nghiên cứu lấy mẫu `xxhash64`, `68.381` cặp retrieve không cài sẵn đáp án, `Pool Recall = 21,79%`):
+    - **Baseline Random ($\mathbb{E}[\text{P@10}] = 0.000038$):** `P@10 = 0.0000`, `NDCG@10 = 0.0000`, `HitRate@10 = 0.00%`
+    - **Baseline Popularity:** `P@10 = 0.0040`, `NDCG@10 = 0.0041`, `HitRate@10 = 3.33%`
+    - **Exp 2 (ALS-only):** `P@10 = 0.0187`, `NDCG@10 = 0.0198`, `HitRate@10 = 12.67%`
+    - **Exp 1 (PPR-only):** `P@10 = 0.0273`, `NDCG@10 = 0.0313`, `HitRate@10 = 22.00%`
+    - **Exp 3 (Hybrid ALS + PPR):** `P@10 = 0.0333`, `NDCG@10 = 0.0381`, `HitRate@10 = 23.33%`
+    - **Exp 4 (Hybrid + Recency):** `P@10 = 0.0320`, `NDCG@10 = 0.0347`, `HitRate@10 = 24.00%`
 - [x] **5. Tuần 6–7:** đồng bộ `features/` với `graph/`, benchmark theo kích thước dữ liệu (`notebooks/05_scalability_benchmark.py`), demo Streamlit trên dữ liệu thật (`streamlit_app/app.py` + `data/sample/dblp_v12_snapshot.json`).
-- [ ] **6. Tuần 8–9:** báo cáo kỹ thuật cuối kỳ, slide thuyết trình tổng kết, tổng duyệt.
+- [x] **6. Tuần 8–9:** hoàn thiện báo cáo kỹ thuật cuối kỳ bằng tiếng Việt (`docs/report/final_report.tex`), bộ slide thuyết trình tổng kết 6 trang (`docs/report/slides_recsys.tex`), cập nhật `README.md`.
 
 ---
 
@@ -66,7 +68,7 @@ File này giúp nắm nhanh: **đang ở đâu → đã làm gì → làm gì ti
 - **Chạy `notebooks/04_hybrid_recommender.py` trên toàn bộ DBLP V12 (Databricks Serverless):**
   - Chia theo thời gian (`SPLIT_YEAR = 2018`): `37,81M` cạnh train (`< 2018`) và `7,05M` cạnh test (`≥ 2018`).
   - Lọc lõi hoạt động (`≥ 35` trích dẫn): `42,23M` tương tác (`430.930` tác giả × `373.213` bài báo), huấn luyện ALS (`rank=12`, `38,6 MB`) trong `108,5s`, lưu Delta tables `als_train_interactions`, `als_user_factors`, `als_item_factors`.
-  - Kết quả Ablation 4 cấu hình (`Top-10`, `150` nhà nghiên cứu, `30.607` cặp ứng viên): mô hình lai đầy đủ (`ALS + PPR + Recency`) đạt `P@10 = 0.1273` (`+21,6%` so với ALS-only), `NDCG@10 = 0.1303` (`+18,6%`), `HitRate@10 = 60,0%`. Lưu chi tiết tại `nb_4_result.md`.
+  - Kết quả Ablation Full-Catalog (`Top-10` trên toàn bộ `373.213` bài báo, `150` nhà nghiên cứu, `68.381` cặp retrieve không cài sẵn đáp án, Paired Bootstrap `B = 10.000`, `CI 95%`): cấu hình đề xuất `Exp 3 (ALS + PPR)` đạt `P@10 = 0.0333`, `NDCG@10 = 0.0381`, `HitRate@10 = 23.33%` (gấp `8,3×` Popularity baseline `0.0040`, vượt `ALS-only` `+78,1%` có ý nghĩa thống kê với `CI 95% [+0.0047, +0.0247]`; mức chênh quan sát `+22,0%` so với `PPR-only` có `CI 95% [-0.0060, +0.0187]` chưa đạt ý nghĩa thống kê ở `N = 150`). Thêm Recency (`Exp 4`) làm giảm nhẹ `P@10` (`0.0320`) và `NDCG@10` (`0.0347`), còn `HitRate@10` (`24,0%`) chỉ hơn đúng `1/150` người nên Recency không cải thiện kết quả. Lưu chi tiết tại `nb_4_result.md`.
 - **Cập nhật Slide (`docs/report/slides_recsys.tex` & PDF):** thêm Trang 4 trình bày kết quả thực nghiệm đồ thị, huấn luyện ALS, bảng Ablation Study và nhận xét phạm vi đánh giá.
 
 ### 2026-11-08: ALS Smoke Test trên Databricks Serverless & Slide giới thiệu

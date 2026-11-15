@@ -1,0 +1,563 @@
+\documentclass[12pt,a4paper]{article}
+
+% --- FONT & VIETNAMESE SUPPORT (XeTeX / Tectonic Native) ---
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T5]{fontenc}
+  \usepackage[vietnamese]{babel}
+\else
+  \usepackage{fontspec}
+  \setmainfont{texgyretermes}[Extension=.otf,
+    UprightFont=*-regular, BoldFont=*-bold,
+    ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+  \setsansfont{texgyreheros}[Extension=.otf,
+    UprightFont=*-regular, BoldFont=*-bold,
+    ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+  \setmonofont{texgyrecursor}[Extension=.otf,
+    UprightFont=*-regular, BoldFont=*-bold,
+    ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+  \usepackage[vietnamese]{babel}
+\fi
+
+% --- PAGE GEOMETRY ---
+\usepackage[a4paper, top=22mm, bottom=22mm, left=24mm, right=20mm]{geometry}
+\usepackage{amsmath, amssymb}
+\ifPDFTeX\else
+  \usepackage{unicode-math}
+  \setmathfont{texgyretermes-math.otf}
+\fi
+\usepackage{microtype}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, shapes.geometric, calc}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage[most]{tcolorbox}
+\usepackage{xurl}
+\usepackage[colorlinks=true, linkcolor=NavyBlue, citecolor=NavyBlue, urlcolor=NavyBlue]{hyperref}
+
+% --- COLOR PALETTE ---
+\definecolor{primary}{RGB}{30, 58, 138}    % Deep Navy Blue
+\definecolor{secondary}{RGB}{37, 99, 235}  % Slate Blue
+\definecolor{darkgray}{RGB}{30, 41, 59}    % Charcoal Slate
+\definecolor{lightgray}{RGB}{245, 247, 250}% Background Gray
+\definecolor{bordergray}{RGB}{203, 213, 225}
+\definecolor{codebg}{RGB}{248, 250, 252}
+
+% --- INLINE CODE FORMATTING ---
+\ExplSyntaxOn
+\tl_new:N \l__code_tl
+\NewDocumentCommand{\code}{m}
+  {
+    \tl_set:Nx \l__code_tl { \tl_to_str:n {#1} }
+    \regex_replace_all:nnN { ([\_\/\.\-]) } { \1 \c{allowbreak} } \l__code_tl
+    \texttt { \tl_use:N \l__code_tl }
+  }
+\ExplSyntaxOff
+
+% --- LISTINGS SETUP ---
+\lstset{
+  backgroundcolor=\color{codebg},
+  basicstyle=\fontsize{9.5pt}{11.5pt}\ttfamily,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{bordergray},
+  aboveskip=6pt,
+  belowskip=6pt,
+  keywordstyle=\color{secondary}\bfseries,
+  stringstyle=\color{BrickRed},
+  showstringspaces=false
+}
+
+% --- SECTION HEADINGS ---
+\titleformat{\section}
+  {\Large\bfseries\color{primary}}
+  {\thesection.}{0.5em}{}[\vspace{2pt}{\color{primary}\titlerule[0.8pt]}]
+\titleformat{\subsection}
+  {\large\bfseries\color{primary!90!black}}
+  {\thesubsection}{0.5em}{}
+\titleformat{\subsubsection}
+  {\normalsize\bfseries\color{darkgray}}
+  {\thesubsubsection}{0.5em}{}
+
+% --- HEADER & FOOTER ---
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{bordergray}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\footrule}{\hbox to\headwidth{\color{bordergray}\leaders\hrule height \footrulewidth\hfill}}
+
+\fancyhead[L]{\footnotesize\textcolor{darkgray!80}{\textbf{CO5135: Big Data} -- Báo cáo kỹ thuật cuối kỳ}}
+\fancyhead[R]{\footnotesize\textcolor{darkgray!80}{\textbf{Citation Network Recommender System}}}
+\fancyfoot[L]{\footnotesize\textcolor{darkgray!80}{Trường Đại học Bách Khoa -- ĐHQG-HCM $\mid$ Khoa KH\&KT Máy tính}}
+\fancyfoot[R]{\footnotesize\textcolor{primary}{\textbf{Trang \thepage}}}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlength{\emergencystretch}{3em}
+\linespread{1.15}
+\setlist[itemize]{nosep, leftmargin=16pt, itemsep=3pt, topsep=2pt}
+\setlist[enumerate]{nosep, leftmargin=18pt, itemsep=3pt, topsep=2pt}
+\renewcommand{\arraystretch}{1.25}
+
+\begin{document}
+
+% ==============================================================================
+% TRANG BÌA (TITLE PAGE)
+% ==============================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{center}
+  {\fontsize{12pt}{14pt}\bfseries ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH}\\[4pt]
+  {\fontsize{13pt}{15pt}\bfseries TRƯỜNG ĐẠI HỌC BÁCH KHOA}\\[4pt]
+  {\fontsize{11.5pt}{14pt}\bfseries KHOA KHOA HỌC VÀ KỸ THUẬT MÁY TÍNH}\\[24pt]
+
+  \includegraphics[width=4.0cm]{hcmut_logo.png}\\[24pt]
+
+  \begin{tcolorbox}[colback=white,colframe=primary,arc=2mm,boxrule=1.2pt,width=0.95\linewidth,top=14pt,bottom=14pt,left=12pt,right=12pt]
+    \centering
+    {\large\bfseries BÁO CÁO KỸ THUẬT CUỐI KỲ MÔN HỌC}\\[6pt]
+    {\Large\bfseries CO5135: XỬ LÝ DỮ LIỆU LỚN (BIG DATA)}\\[14pt]
+    {\LARGE\bfseries\color{primary} HỆ THỐNG GỢI Ý BÀI BÁO KHOA HỌC VÀ PHÂN TÍCH MẠNG TRÍCH DẪN QUY MÔ LỚN TRÊN APACHE SPARK}\\[8pt]
+    {\normalsize\itshape\color{darkgray} (Large-Scale Citation Network Recommender System \& Academic Graph Analytics)}
+  \end{tcolorbox}
+
+  \vspace{20pt}
+
+  \begin{tabular}{@{}r p{9.8cm}@{}}
+    \textbf{Định hướng đề tài:} & \textbf{Recommender Systems \& Graph Analytics (Topic 14)} \\[6pt]
+    \textbf{Giảng viên hướng dẫn:} & \textbf{PGS.TS. Thoại Nam} \\[6pt]
+    \textbf{Học viên thực hiện:} & \textbf{Nguyễn Trung Phong} \\[6pt]
+    \textbf{Mã số học viên:} & \textbf{2570047} \\[6pt]
+    \textbf{Tập dữ liệu thực nghiệm:} & \textbf{AMiner DBLP V12 (4.894.081 bài báo, 45.564.149 cạnh)} \\[6pt]
+    \textbf{Mã nguồn dự án:} & {\footnotesize\url{https://github.com/PhongNguyenTrung/citation-network-recommender-system}}
+  \end{tabular}
+
+  \vfill
+  {\fontsize{10.5pt}{13pt}\bfseries THÀNH PHỐ HỒ CHÍ MINH, THÁNG 11/2026}
+\end{center}
+\end{titlepage}
+
+\newpage
+\setcounter{page}{1}
+
+% ==============================================================================
+% TÓM TẮT BÁO CÁO
+% ==============================================================================
+\begin{tcolorbox}[colback=lightgray,colframe=primary,arc=1.5mm,boxrule=0.8pt,title={\bfseries Tóm tắt báo cáo (Executive Summary)}]
+Báo cáo này trình bày thiết kế, giải pháp kỹ thuật và kết quả thực nghiệm của hệ thống \textbf{Citation Network Recommender System} -- một nền tảng gợi ý tài liệu khoa học và phân tích mạng trích dẫn phân tán được xây dựng trên \textbf{Apache Spark} và \textbf{Delta Lake}. Hệ thống giải quyết bài toán quá tải thông tin học thuật bằng kiến trúc lai hai nhánh (\textit{Dual-Track Architecture}), kết hợp lọc cộng tác phản hồi ngầm \textbf{MLlib ALS} với các thuật toán cấu trúc đồ thị (\textbf{Global PageRank}, \textbf{Personalized PageRank}, \textbf{Label Propagation}, và \textbf{Motif Finding}).
+
+Toàn bộ đường ống đã được triển khai và kiểm định trên tập dữ liệu thực tế \textbf{AMiner DBLP V12} hoàn chỉnh gồm \textbf{4.894.081 bài báo} và \textbf{45.564.149 cạnh trích dẫn có hướng} trên môi trường \textbf{Databricks Serverless (Spark 4.2.0 Connect)}. Để vượt qua các giới hạn nghiêm ngặt của kiến trúc Serverless (không hỗ trợ \code{RDD.cache()}, \code{checkpoint()}, thư viện GraphFrames, giới hạn bộ nhớ mô hình MLlib 100 MB và lỗi ngắt luồng gRPC khi gọi \code{recommendForAllUsers}), đề tài đã thiết kế cơ chế cắt chuỗi phụ thuộc truy vấn bằng Parquet (\code{LineageCheckpointer}), bộ lọc lõi hoạt động ($k\text{-core} \ge 35$, thu gọn mô hình ALS $\text{rank}=12$ xuống $38{,}6\text{ MB}$ trên $42{,}23$ triệu tương tác) và phép chấm điểm tích vô hướng vector hóa \code{zip_with}.
+
+Kết quả đánh giá chia theo thời gian (\code{SPLIT_YEAR = 2018}) trên \textbf{toàn bộ danh mục 373.213 bài báo} (không cài sẵn đáp án vào tập ứng viên) cùng kiểm định thống kê Paired Bootstrap ($B = 10.000, N = 150$, CI 95\%) cho thấy cấu hình đề xuất \textbf{Exp 3: Hybrid (ALS + PPR)} đạt \textbf{$\text{Precision@10} = 0{,}0333$} (gấp \textbf{$8{,}3\times$} baseline Popularity $0{,}0040$), \textbf{$\text{NDCG@10} = 0{,}0381$} và \textbf{$\text{HitRate@10} = 23{,}33\%$}, vượt trội có ý nghĩa thống kê so với chỉ dùng ALS (\textbf{$+78{,}1\%$ P@10}, $\text{CI 95\% } [+0{,}0047; +0{,}0247]$); trong khi việc cộng thêm hệ số Recency (Exp 4) không cải thiện chất lượng xếp hạng ($\Delta\text{P@10} = -0{,}0013$). Thực nghiệm mở rộng đa tầng từ $7{,}29\text{M}$ lên $45{,}56\text{M}$ cạnh (tăng \textbf{$6{,}25\times$}) chứng minh khả năng mở rộng dưới tuyến tính khi tổng thời gian thực thi chỉ tăng \textbf{$2{,}46\times$} ($112{,}4\text{s} \to 276{,}0\text{s}$) và thông lượng PageRank đạt \textbf{662.269 cạnh/giây}.
+\end{tcolorbox}
+
+\tableofcontents
+\newpage
+
+% ==============================================================================
+% CHƯƠNG 1: GIỚI THIỆU BÀI TOÁN VÀ TỔNG QUAN ĐỀ TÀI
+% ==============================================================================
+\section{Giới thiệu bài toán và tổng quan đề tài}
+
+\subsection{Bối cảnh và động lực nghiên cứu}
+Sự gia tăng theo hàm mũ của số lượng ấn phẩm khoa học toàn cầu đặt các nhà nghiên cứu trước tình trạng quá tải thông tin nghiêm trọng. Các công cụ tìm kiếm học thuật truyền thống dựa trên đối sánh từ khóa (\textit{lexical matching} như BM25, TF-IDF) thường gặp hai hạn chế lớn:
+\begin{enumerate}
+  \item \textbf{Bất đồng từ vựng liên ngành (\textit{Vocabulary Mismatch}):} Hai cộng đồng nghiên cứu giải quyết cùng một bài toán toán học hoặc thuật toán nhưng sử dụng thuật ngữ chuyên ngành khác nhau sẽ không tìm thấy công trình của nhau qua truy vấn từ khóa.
+  \item \textbf{Thiếu nhận thức về cấu trúc uy tín và dòng chảy tri thức:} Tìm kiếm từ khóa hoặc đếm số lượt trích dẫn thô (\code{n_citation}) dễ bị thiên lệch bởi các bài báo lâu năm hoặc các cụm tự trích dẫn cục bộ, đồng thời bỏ sót các công trình nền tảng có ảnh hưởng gián tiếp hoặc các bài báo mới xuất bản có tốc độ lan tỏa cao.
+\end{enumerate}
+
+Mạng trích dẫn khoa học (\textit{Citation Network}) cung cấp hai nguồn tín hiệu bổ trợ tự nhiên:
+\begin{itemize}
+  \item \textbf{Tín hiệu cấu trúc đồ thị (Graph Topology):} Mỗi liên kết có hướng $u \to v$ thể hiện sự kế thừa tri thức từ bài báo $v$ sang bài báo $u$. Cấu trúc toàn cục và cục bộ của mạng phản ánh uy tín thực sự của công trình, cấu trúc cộng đồng chuyên ngành và các cầu nối liên ngành.
+  \item \textbf{Tín hiệu cộng tác từ lịch sử trích dẫn (Implicit Collaborative Signal):} Tập hợp các bài báo mà một nhà nghiên cứu từng trích dẫn phản ánh sở thích và hướng nghiên cứu ẩn (\textit{latent research interests}) của tác giả đó.
+\end{itemize}
+
+\subsection{Mục tiêu và 5 bài toán cốt lõi của hệ thống}
+Đề tài hướng tới xây dựng một nền tảng phân tích học thuật hợp nhất trên Apache Spark: chỉ từ một đồ thị trích dẫn đã làm sạch và một mô hình nhân tử hóa ma trận dùng chung, hệ thống giải quyết đồng thời \textbf{5 bài toán ứng dụng}:
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Năm tính năng phân tích học thuật vận hành trên hạ tầng dữ liệu lớn dùng chung.}
+\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{TT} & \textbf{Tính năng} & \textbf{Bài toán giải quyết} & \textbf{Thuật toán cốt lõi trên Apache Spark} \\
+\midrule
+1 & \textbf{Gợi ý bài báo lai} (\textit{Hybrid Paper Recommender}) & Gợi ý danh sách $\text{Top-}K$ tài liệu tham khảo cá nhân hóa cho từng nhà nghiên cứu & Phản hồi ngầm \textbf{MLlib ALS} ($\text{rank}=12$) kết hợp \textbf{Personalized PageRank} (1-hop \& 2-hop Bibliographic Coupling) và \textbf{Recency Boost} \\
+2 & \textbf{Phát hiện khoảng trống nghiên cứu} (\textit{Research Gap Detector}) & Nhận diện các cặp cộng đồng cùng chủ đề nhưng thiếu hụt liên kết trích dẫn chéo & Phân cụm \textbf{Label Propagation (LPA)} kết hợp đối sánh mô hình cấu hình bậc (\textit{Configuration Null Model} $\text{bridge\_ratio}$) \\
+3 & \textbf{Nhận diện bài báo tiềm năng} (\textit{Rising Star \& Hidden Gem}) & Phát hiện bài báo mới có tốc độ trích dẫn cao hoặc bài báo ít trích dẫn nhưng được các đỉnh uy tín dẫn nguồn & Phân tích thặng dư \textbf{Global PageRank} chuẩn hóa theo nhóm năm xuất bản (\textit{cohort top 1\%}) và vận tốc trích dẫn \\
+4 & \textbf{Kiểm toán trích dẫn bất thường} (\textit{Cartel \& Anomaly Audit}) & Phân biệt tự trích dẫn hợp lệ với các vòng trích dẫn qua lại đáng ngờ và lạm phát trích dẫn & Tìm kiếm mẫu đồ thị \textbf{2-cycle Motif} $(a \leftrightarrow b)$ kết hợp chuẩn hóa định danh tác giả và kiểm định đuôi dưới PageRank \\
+5 & \textbf{Gợi ý nơi công bố} (\textit{Target Venue Recommender}) & Khuyến nghị hội nghị/tạp chí phù hợp nhất với danh mục tài liệu tham khảo của bản thảo & Độ tương đồng Cosine của vector nhân tử ẩn \textbf{ALS Item Factors} kết hợp điểm uy tín trung bình của \code{venue} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ==============================================================================
+% CHƯƠNG 2: KIẾN TRÚC HỆ THỐNG VÀ ĐƯỜNG ỐNG DỮ LIỆU MEDALLION
+% ==============================================================================
+\section{Kiến trúc hệ thống và đường ống dữ liệu Medallion}
+
+\subsection{Kiến trúc tổng thể Dual-Track trên Delta Lake}
+Hệ thống được thiết kế theo mô hình hồ dữ liệu đa tầng (\textbf{Medallion Architecture}) kết hợp xử lý song song hai nhánh (\textbf{Dual-Track Processing}) như minh họa ở Hình~\ref{fig:arch}:
+\begin{itemize}
+  \item \textbf{Tầng Bronze (\code{workspace.default.aminer_raw}):} Lưu trữ nguyên bản dữ liệu JSON nạp từ tệp gốc \code{dblp.v12.json} ($12{,}5\text{ GB}$), đảm bảo chỉ cần phân tích cú pháp chuỗi một lần duy nhất.
+  \item \textbf{Tầng Silver (\code{papers}, \code{citations}):} Chứa tập đỉnh bài báo đã chuẩn hóa kiểu dữ liệu, lọc bỏ các năm giả (\code{1800}, \code{1899}) và tập cạnh trích dẫn có hướng đã kiểm định tính toàn vẹn tham chiếu ($100\%$ cả \code{src} và \code{dst} đều thuộc tập \code{papers}).
+  \item \textbf{Tầng Gold (\code{global_pagerank}, \code{als_train_interactions}, \code{als_user_factors}, \code{als_item_factors}):} Lưu trữ các bảng đặc trưng đồ thị và vector ẩn phục vụ đánh giá thực nghiệm và suy luận trực tuyến trên ứng dụng Streamlit Demo.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  node distance=8mm and 10mm,
+  box/.style={rectangle, rounded corners=2mm, draw=primary, thick, fill=white, text width=3.6cm, align=center, font=\footnotesize\bfseries, inner sep=5pt},
+  track/.style={rectangle, rounded corners=2mm, draw=secondary, thick, fill=lightgray, text width=5.6cm, align=center, font=\footnotesize, inner sep=6pt},
+  feat/.style={rectangle, rounded corners=1.5mm, draw=darkgray!80, fill=white, text width=2.45cm, align=center, font=\scriptsize\bfseries, inner sep=4pt},
+  arrow/.style={-{Stealth[length=2.5mm]}, thick, color=primary}
+]
+  \node[box, text width=12.8cm, fill=lightgray] (raw) {Tầng Bronze \& Silver Delta Lake: \code{papers} (4.894.081 đỉnh) $\mid$ \code{citations} (45.564.149 cạnh)};
+
+  \node[track, below left=8mm and -32mm of raw] (tracka) {\textbf{\color{primary}Nhánh A: Động cơ Đồ thị Thuần DataFrame}\\Global PageRank, Multi-Seed PPR, LPA, Motif 2-Cycle\\(\code{LineageCheckpointer} cắt DAG qua Parquet)};
+  \node[track, below right=8mm and -32mm of raw] (trackb) {\textbf{\color{primary}Nhánh B: Lọc Cộng tác Phản hồi Ngầm}\\Ma trận lõi $k\text{-core} \ge 35$ (42,23M tương tác)\\MLlib ALS ($\text{rank}=12$, kích thước $38{,}6\text{ MB}$)};
+
+  \node[box, text width=12.8cm, below=38mm of raw] (gold) {Tầng Gold \& Xếp hạng Lai (\code{HybridRanker}): Chuẩn hóa Min--Max + Chấm điểm Vector hóa \code{zip_with}};
+
+  \node[feat, below left=8mm and 26mm of gold] (f1) {1. Gợi ý Bài báo\\(ALS + PPR + Recency)};
+  \node[feat, right=3.5mm of f1] (f2) {2. Khoảng trống\\(LPA + Null Model)};
+  \node[feat, right=3.5mm of f2] (f3) {3. Bài báo Tiềm năng\\(Cohort 1\% PR)};
+  \node[feat, right=3.5mm of f3] (f4) {4. Kiểm toán Trích dẫn\\(Motif 2-Cycle)};
+  \node[feat, right=3.5mm of f4] (f5) {5. Gợi ý Hội nghị\\(ALS Cosine + PR)};
+
+  \draw[arrow] (raw) -| (tracka);
+  \draw[arrow] (raw) -| (trackb);
+  \draw[arrow] (tracka) |- (gold);
+  \draw[arrow] (trackb) |- (gold);
+  \draw[arrow] (gold.south) -- ++(0,-3mm) -| (f1.north);
+  \draw[arrow] (gold.south) -- ++(0,-3mm) -| (f2.north);
+  \draw[arrow] (gold.south) -- (f3.north);
+  \draw[arrow] (gold.south) -- ++(0,-3mm) -| (f4.north);
+  \draw[arrow] (gold.south) -- ++(0,-3mm) -| (f5.north);
+\end{tikzpicture}%
+}
+\caption{Kiến trúc Medallion kết hợp hai nhánh tính toán (Dual-Track) của hệ thống.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Tiền xử lý dữ liệu và Phân tích khám phá (EDA) trên DBLP V12}
+Tệp dữ liệu gốc \code{dblp.v12.json} có định dạng mảng JSON đa dòng dung lượng $12{,}5\text{ GB}$. Nếu sử dụng chế độ \code{multiLine = True}, Apache Spark không thể chia nhỏ tệp cho nhiều executor mà buộc một tác vụ đơn lẻ nạp toàn bộ $12{,}5\text{ GB}$ vào bộ nhớ, dẫn đến lỗi tràn bộ nhớ (\code{OutOfMemoryError}). Để khắc phục, đường ống \code{00_ingest_aminer.py} đọc tệp dưới dạng văn bản từng dòng (\code{spark.read.text}), loại bỏ các dòng đóng/mở mảng \code{[}, \code{]} và dấu phẩy cuối dòng bằng biểu thức chính quy \code{regexp_replace}, sau đó giải mã song song bằng hàm \code{F.from_json} với lược đồ khai báo tường minh (\code{RAW_PAPER_SCHEMA}).
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Thống kê mô tả mạng trích dẫn AMiner DBLP V12 sau tiền xử lý (\code{02_dblp_eda.py}).}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X r r r r@{}}
+\toprule
+\textbf{Chỉ số thống kê} & \textbf{Giá trị toàn cục} & \textbf{Trung bình} & \textbf{Độ lệch chuẩn} & \textbf{Giá trị cực đại} \\
+\midrule
+Tổng số đỉnh bài báo ($|V|$) & $4.894.081$ & — & — & — \\
+Tổng số cạnh trích dẫn hợp lệ ($|E|$) & $45.564.149$ & — & — & — \\
+Mật độ đồ thị có hướng ($\rho = |E| / (|V|(|V|-1))$) & $1{,}902 \times 10^{-6}$ & — & — & — \\
+Bậc vào (\textit{In-Degree} -- số lần được trích dẫn nội bộ) & — & $9{,}31$ & $60{,}60$ & $22.892$ \\
+Bậc ra (\textit{Out-Degree} -- số tài liệu tham khảo nội bộ) & — & $9{,}31$ & $11{,}81$ & $1.812$ \\
+Tỷ lệ bài báo có bậc vào $k_{\text{in}} = 0$ & $1.806.573$ ($36{,}91\%$) & — & — & — \\
+Hệ số tương quan Pearson $(k_{\text{in}}, \code{n_citation})$ & $r = 0{,}9000$ & — & — & — \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Kết quả phân tích khám phá (\code{nb_2_result.md}) cho thấy sự khác biệt rõ rệt giữa phân phối bậc vào và bậc ra: trong khi bậc ra có độ lệch chuẩn nhỏ ($\sigma_{\text{out}} = 11{,}81$) do độ dài danh mục tài liệu tham khảo của mỗi bài báo bị giới hạn tự nhiên, bậc vào có độ lệch chuẩn gấp hơn $5$ lần ($\sigma_{\text{in}} = 60{,}60$, cực đại lên tới $22.892$ trích dẫn đối với bài báo kinh điển \textit{SIFT} của David Lowe năm 2004). Điều này xác nhận hiện tượng \textbf{đính kết ưu tiên (\textit{preferential attachment})} và phân phối lũy thừa đuôi nặng (\textit{power-law distribution}).
+
+% ==============================================================================
+% CHƯƠNG 3: PHƯƠNG PHÁP LUẬN VÀ GIẢI PHÁP KỸ THUẬT TRÊN DATABRICKS SERVERLESS
+% ==============================================================================
+\section{Phương pháp luận và giải pháp kỹ thuật trên môi trường phân tán}
+
+\subsection{Nhánh A: Các thuật toán đồ thị thuần DataFrame và cơ chế cắt Lineage}
+Trên môi trường \textbf{Databricks Serverless (Spark Connect)}, các API mức thấp dựa trên RDD như \code{df.cache()}, \code{df.persist()}, \code{sc.setCheckpointDir()} và gói thư viện bên thứ ba \code{graphframes} đều không được hỗ trợ. Khi thực thi các thuật toán lặp trên đồ thị như PageRank (15 vòng lặp) hoặc Label Propagation (5 vòng lặp), mỗi vòng lặp thực hiện phép kết nối (\code{join}) và gom nhóm (\code{groupBy}) làm cho cây kế hoạch truy vấn logic của bộ tối ưu hóa Catalyst tăng kích thước theo hàm mũ $O(2^T)$, gây treo trình điều khiển (\textit{driver planning timeout}) hoặc tràn bộ nhớ sau 5--6 vòng lặp.
+
+\subsubsection{Cơ chế cắt chuỗi phụ thuộc bằng \code{LineageCheckpointer}}
+Để giải quyết triệt để vấn đề trên mà không cần dùng \code{RDD.checkpoint()}, đề tài xây dựng lớp \code{LineageCheckpointer} trong mô-đun \code{src/citation_network/graph/checkpoint.py}. Sau mỗi $k$ vòng lặp (mặc định $k=2$ hoặc $k=3$), hệ thống ghi DataFrame trạng thái hiện tại ra một đường dẫn Parquet tạm thời trên Unity Catalog Volume (\code{/Volumes/workspace/default/checkpoints/graph}) rồi lập tức đọc ngược trở lại thành một DataFrame mới. Thao tác vật lý hóa (\textit{materialization}) này buộc Spark đóng gói kết quả trung gian và khởi tạo một cây kế hoạch truy vấn mới hoàn toàn phẳng ($O(1)$ độ sâu lineage), giúp chạy mượt mà 15 vòng lặp PageRank trên $45{,}56$ triệu cạnh chỉ trong $68{,}8$ giây.
+
+\subsubsection{Global PageRank và Personalized PageRank (PPR) đa hạt giống}
+Điểm uy tín toàn cục $\text{PR}(v)$ tại vòng lặp $t+1$ được cập nhật với hệ số cản $d = 0{,}85$ ($d = 1 - \alpha_{\text{reset}}$, với $\alpha_{\text{reset}} = 0{,}15$):
+\begin{equation}
+  \text{PR}^{(t+1)}(v) = \frac{1 - d}{|V|} + d \sum_{u \in \mathcal{N}_{\text{in}}(v)} \frac{\text{PR}^{(t)}(u)}{k_{\text{out}}(u)}.
+\end{equation}
+Đối với bài toán gợi ý cá nhân hóa cho nhà nghiên cứu $u$ có tập bài báo hạt giống lịch sử $S_u \subset V$, thuật toán \textbf{Multi-Seed Personalized PageRank} tập trung xác suất dịch chuyển tức thời (\textit{teleportation}) hoàn toàn vào tập hạt giống $S_u$. Ngoài ra, để tăng tốc độ suy luận ứng viên cho hàng trăm nhà nghiên cứu đồng thời trong bước đánh giá Ablation và suy luận thời gian thực, hệ thống kết hợp lân cận trích dẫn trực tiếp 1-hop với lân cận đồng trích dẫn 2-hop (\textbf{Bibliographic Coupling} -- số lượng bài báo hạt giống cùng trích dẫn một tài liệu nền tảng) được trọng số hóa bởi điểm $\text{Global PageRank}$ và chuẩn hóa Min--Max về đoạn $[0, 1]$.
+
+\subsection{Nhánh B: Lọc cộng tác phản hồi ngầm MLlib ALS và tối ưu hóa Spark Connect}
+
+\subsubsection{Mô hình hóa phản hồi ngầm từ tần suất trích dẫn}
+Trong mạng học thuật không tồn tại điểm đánh giá tường minh (như thang điểm 1--5 sao). Hệ thống trích xuất ma trận tương tác tác giả--bài báo từ lịch sử trích dẫn: nếu tác giả $u$ đã trích dẫn bài báo $i$ tổng cộng $r_{ui}$ lần trong các công trình của mình trước mốc chia thời gian, ta định nghĩa biến ưa thích nhị phân $p_{ui} = \mathbb{I}(r_{ui} > 0)$ và mức độ tin cậy (\textit{confidence}) theo công thức Hu--Koren--Volinsky (2008):
+\begin{equation}
+  c_{ui} = 1 + \alpha_{\text{ALS}} \, r_{ui}, \quad \text{với } \alpha_{\text{ALS}} = 10{,}0.
+\end{equation}
+Thuật toán \textbf{Alternating Least Squares (ALS)} tìm các vector nhân tử ẩn tác giả $\mathbf{p}_u \in \mathbb{R}^f$ và bài báo $\mathbf{q}_i \in \mathbb{R}^f$ cực tiểu hóa hàm mất mát bình phương có điều chuẩn:
+\begin{equation}
+  \mathcal{L}_{\text{ALS}} = \sum_{u, i} c_{ui} \left( p_{ui} - \mathbf{p}_u^\top \mathbf{q}_i \right)^2 + \lambda_{\text{reg}} \left( \sum_u \|\mathbf{p}_u\|_2^2 + \sum_i \|\mathbf{q}_i\|_2^2 \right).
+\end{equation}
+
+\subsubsection[Giải quyết giới hạn 100 MB mô hình MLlib và lỗi gRPC]{Giải quyết giới hạn 100 MB mô hình MLlib và lỗi gRPC \code{recommendForAllUsers}}
+Quá trình kiểm thử khói trên Databricks Serverless (\code{notebooks/04a_als_smoke_test.py}) đã phát hiện hai rào cản kiến trúc quan trọng của Spark Connect và giải quyết như sau:
+\begin{enumerate}
+  \item \textbf{Giới hạn bộ nhớ 100 MB cho mỗi mô hình MLlib trên Serverless:} Toàn bộ tập DBLP V12 chứa $3.272.179$ tác giả và $3.087.508$ bài báo được trích dẫn (tổng cộng $6{,}36$ triệu thực thể). Ở chiều ẩn $\text{rank} = 10$, ma trận nhân tử lưu dưới dạng \code{float32} cần tối thiểu $6{,}36 \times 10^6 \times 10 \times 4\text{ bytes} \approx 254\text{ MB}$, vượt quá hạn mức bộ nhớ đệm mô hình $100\text{ MB}$ của dịch vụ MLflow/Spark Connect trên Serverless.\\
+  $\Rightarrow$ \textbf{Giải pháp lọc lõi hoạt động ($k\text{-core} \ge 35$):} Trong thực tế, phần lớn tác giả và bài báo nằm ở đuôi dài chỉ xuất hiện 1--2 lần và không đủ tín hiệu cộng tác. Bằng cách lọc giữ các tác giả và bài báo có $\ge 35$ tương tác trích dẫn trong tập huấn luyện, chúng ta giữ lại được \textbf{42.230.238 tương tác} trên \textbf{430.930 tác giả} và \textbf{373.213 bài báo} ($804.143$ thực thể). Nhờ đó, mô hình ALS với $\text{rank} = 12$ chỉ chiếm đúng \textbf{38,6 MB}, nằm an toàn dưới ngưỡng $100\text{ MB}$ và hội tụ sau \textbf{108,5 giây}.
+  \item \textbf{Lỗi ngắt kết nối gRPC khi gọi \code{ALSModel.recommendForAllUsers()}:} Hàm dựng sẵn \code{recommendForAllUsers(10)} thực hiện tích Descartes ngầm giữa toàn bộ người dùng và bài báo rồi gom mảng cấu trúc phức tạp qua giao thức Spark Connect gRPC, dẫn đến lỗi ngắt luồng \code{Stream removed (Data frame with END_STREAM flag received)}.\\
+  $\Rightarrow$ \textbf{Giải pháp chấm điểm tích vô hướng vector hóa trên tập ứng viên (\code{score_candidates}):} Thay vì gọi \code{recommendForAllUsers}, hệ thống lưu trực tiếp hai bảng nhân tử \code{als_user_factors} (\code{user_id}, \code{u_features}) và \code{als_item_factors} (\code{id}, \code{features}) ra Delta Lake. Khi cần xếp hạng cho tập ứng viên $(u, i)$, hệ thống tính tích vô hướng $\langle \mathbf{p}_u, \mathbf{q}_i \rangle$ hoàn toàn trên công cụ thực thi gốc của Spark SQL (Photon/Tungsten) bằng biểu thức hàm bậc cao:
+\begin{lstlisting}[language=SQL]
+aggregate(
+  zip_with(u_features, features, (x, y) -> CAST(x AS DOUBLE) * CAST(y AS DOUBLE)),
+  CAST(0.0 AS DOUBLE),
+  (acc, v) -> acc + v
+) AS als_score
+\end{lstlisting}
+\end{enumerate}
+
+\subsection[Mô hình xếp hạng lai và các chỉ số phát hiện tri thức]{Mô hình xếp hạng lai (\code{HybridRanker}) và các chỉ số phát hiện tri thức}
+
+\subsubsection{Công thức kết hợp lai chuẩn hóa Min--Max}
+Vì điểm $\text{als\_score}$ (nằm quanh khoảng $[0, 1{,}5]$) và điểm xác suất $\text{ppr\_score}$ (thường có bậc độ lớn $10^{-5}\text{--}10^{-2}$) khác biệt nhau nhiều bậc độ lớn, lớp \code{HybridRanker} chuẩn hóa Min--Max từng thành phần trên tập ứng viên trước khi kết hợp tuyến tính bằng phép nối ngoài đầy đủ (\code{full outer join}) để không bỏ sót ứng viên cold-start:
+\begin{equation}
+  s_{\text{hybrid}}(u, i) = \alpha \, \tilde{s}_{\text{ALS}}(u, i) + \beta \, \tilde{s}_{\text{PPR}}(u, i) + \gamma \, \tilde{r}(i), \quad \text{với } \alpha + \beta + \gamma = 1,
+\end{equation}
+trong đó $\tilde{r}(i) = \text{MinMax}\left(\exp(-\lambda \max(0, T_{\text{ref}} - \text{year}_i))\right)$ với $\lambda = 0{,}15$ ưu tiên các bài báo xuất bản gần thời điểm đánh giá.
+
+\subsubsection{Định lượng khoảng trống nghiên cứu so với mô hình cấu hình bậc (Configuration Null Model)}
+Sau khi phân hoạch đồ thị thành các cộng đồng bằng thuật toán Label Propagation (LPA), nếu chỉ tìm các cặp cộng đồng có số cạnh trích dẫn chéo $E_{\text{obs}}(A, B)$ thấp, kết quả sẽ bị nhiễu bởi hàng ngàn cặp cộng đồng nhỏ hoặc hai ngành hoàn toàn xa lạ. Do đó, hệ thống chỉ xét các cặp cộng đồng lớn ($|A|, |B| \ge 1.000$ bài) có \textbf{chung ít nhất 2 chủ đề đặc trưng (\code{fos})}, và so sánh số trích dẫn chéo thực tế $E_{\text{obs}}(A, B)$ với số trích dẫn kỳ vọng $E_{\text{exp}}(A, B)$ dưới mô hình cấu hình ngẫu nhiên bảo toàn bậc:
+\begin{equation}
+  E_{\text{exp}}(A, B) = \frac{K_{\text{out}}(A) \cdot K_{\text{in}}(B) + K_{\text{out}}(B) \cdot K_{\text{in}}(A)}{|E|}, \qquad \text{bridge\_ratio}(A, B) = \frac{E_{\text{obs}}(A, B)}{E_{\text{exp}}(A, B)}.
+\end{equation}
+Các cặp cộng đồng cùng chủ đề nhưng có $E_{\text{exp}}(A, B) \ge 2$ và $\text{bridge\_ratio}(A, B) \ll 1$ đại diện cho các \textbf{khoảng trống nghiên cứu liên ngành thực sự}.
+
+\subsubsection{Kiểm toán chu trình 2 bước và bất thường PageRank theo Cohort năm công bố}
+\begin{itemize}
+  \item \textbf{Phân loại chu trình trích dẫn hai chiều $(a \to b \land b \to a)$:} Mọi cặp bài báo trích dẫn lẫn nhau được đối chiếu tập tác giả (cả theo \code{author.id} lẫn tên tác giả đã chuẩn hóa chữ thường) và năm công bố để tách thành 3 nhóm: \code{SELF-CITATION} (có chung ít nhất 1 tác giả), \code{LIKELY DATA ERROR} (chênh lệch năm công bố $|\text{year}_a - \text{year}_b| > 1$ do cập nhật tái bản), và \code{REVIEW} (trích dẫn chéo giữa hai nhóm tác giả độc lập trong cùng thời kỳ).
+  \item \textbf{Chuẩn hóa bất thường PageRank theo năm công bố (\textit{Cohort Normalization}):} Với mỗi bài báo $v$, ta tính tỷ số giữa PageRank tương đối và số trích dẫn tương đối:
+  \begin{equation}
+    \text{anomaly\_ratio}(v) = \frac{\text{PR}(v) / \overline{\text{PR}}}{\left(k_{\text{in}}(v) + 1\right) / \left(\overline{k_{\text{in}}} + 1\right)}.
+  \end{equation}
+  Thay vì áp một ngưỡng cố định toàn cục (vốn sẽ gắn nhãn nhầm các bài báo cũ thập niên 1950--1970), hệ thống lấy phân vị \textbf{top 1\%} và \textbf{bottom 1\%} của $\text{anomaly\_ratio}$ \textbf{trong từng nhóm năm xuất bản (\code{year})} để nhận diện chính xác \code{Hidden Gem} và \code{Citation Inflation Suspect}.
+\end{itemize}
+
+% ==============================================================================
+% CHƯƠNG 4: KẾT QUẢ THỰC NGHIỆM VÀ ĐÁNH GIÁ
+% ==============================================================================
+\section{Kết quả thực nghiệm và đánh giá trên AMiner DBLP V12}
+
+\subsection[Kết quả phân tích đồ thị toàn cục]{Kết quả phân tích đồ thị toàn cục (\code{03_graph_algorithms_deep_dive.py})}
+
+\subsubsection{Độ hội tụ và tính nhất quán của Global PageRank}
+Thuật toán Global PageRank chạy 15 vòng lặp trên toàn bộ $4.894.081$ đỉnh và $45.564.149$ cạnh hoàn tất trong \textbf{68,8 giây}. Kiểm định tương quan hạng Spearman (có xử lý hạng hòa bằng hạng trung bình) giữa điểm PageRank và số lượt trích dẫn trên toàn mạng đạt \textbf{$r_s = 0{,}8977$}. Bảng~\ref{tab:landmarks} trình bày kết quả kiểm định vị trí phân vị của các công trình kinh điển trong lịch sử khoa học máy tính: tất cả các bản chính thức đều nằm trong nhóm \textbf{0,01\%--0,03\% dẫn đầu} của năm xuất bản tương ứng.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Thứ hạng Global PageRank của các bài báo kinh điển trong toàn mạng và trong cùng năm xuất bản.}
+\label{tab:landmarks}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X c r r r@{}}
+\toprule
+\textbf{Công trình khoa học tiêu biểu} & \textbf{Năm} & \textbf{Trích dẫn} & \textbf{Hạng toàn cục} & \textbf{Hạng trong năm công bố} \\
+\midrule
+\textit{The Mathematical Theory of Communication} (Claude Shannon) & 1949 & $48.327$ & \textbf{\#1} (top $0{,}00002\%$) & \textbf{1 / 43} \\
+\textit{ImageNet: A large-scale hierarchical image database} (CVPR) & 2009 & $11.257$ & \textbf{\#579} (top $0{,}012\%$) & \textbf{2 / 218.260} \\
+\textit{ImageNet Classification with Deep CNNs -- AlexNet} (NeurIPS) & 2012 & $16.802$ & \textbf{\#675} (top $0{,}014\%$) & \textbf{1 / 257.673} \\
+\textit{Deep Residual Learning for Image Recognition -- ResNet} (CVPR) & 2016 & $15.184$ & \textbf{\#1.651} (top $0{,}034\%$) & \textbf{2 / 310.591} \\
+\textit{Attention Is All You Need -- Transformer} (arXiv / NeurIPS) & 2017 & $2.892$ & \textbf{\#26.208} (top $0{,}536\%$) & \textbf{11 / 322.915} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Phát hiện cộng đồng LPA và khoảng trống nghiên cứu liên ngành}
+Thuật toán Label Propagation (5 vòng lặp, hoàn tất trong \textbf{98,7 giây}) phân hoạch mạng DBLP V12 thành $876.981$ cụm, trong đó có \textbf{547 cộng đồng quy mô lớn ($\ge 1.000$ bài báo)} chứa tổng cộng \textbf{1.629.585 bài báo}. Các cộng đồng lớn nhất phản ánh chính xác các lĩnh vực trọng tâm của khoa học máy tính: \textit{Machine learning \& Pattern recognition} ($78.755$ bài), \textit{Knowledge management} ($63.498$ bài), \textit{Data mining \& Information retrieval} ($38.831$ bài), và \textit{Distributed computing} ($24.862$ bài).
+
+Đối sánh các cộng đồng lớn có chung ít nhất 2 chủ đề (\code{fos}) với mô hình cấu hình bậc (chạy trong \textbf{22,0 giây}) đã phát hiện \textbf{24.150 cặp cộng đồng liên quan}, tiêu biểu là các cặp có số cầu nối kỳ vọng cao ($E_{\text{exp}} \in [9{,}37; 20{,}62]$) nhưng thực tế chưa có liên kết trích dẫn trực tiếp nào ($E_{\text{obs}} = 0$, $\text{bridge\_ratio} = 0$) giữa các nhánh \textit{Mathematical Optimization}, \textit{Discrete Mathematics} và \textit{Machine Learning}.
+
+\subsubsection{Kết quả kiểm toán chu trình 2 bước và bất thường PageRank}
+\begin{itemize}
+  \item \textbf{Kiểm toán chu trình hai chiều (5,4 giây):} Trên toàn mạng có \textbf{87.396 cặp bài báo trích dẫn qua lại}, bao gồm \textbf{49.973 cặp (57,2\%) \code{SELF-CITATION}}, \textbf{13.256 cặp (15,2\%) \code{LIKELY DATA ERROR}} và \textbf{24.167 cặp (27,6\%) \code{REVIEW}}. Phân tích sâu trên nhóm \code{REVIEW} phát hiện \textbf{10.297 cặp tác giả độc lập} trích dẫn qua lại lẫn nhau ở $\ge 2$ cặp bài báo khác nhau (cao nhất lên tới 11 cặp bài báo giữa hai tác giả \code{2339798781} và \code{330291328}).
+  \item \textbf{Kiểm toán bất thường PageRank theo năm (11,8 giây):} Phân loại toàn bộ $4{,}89$ triệu bài báo thành \textbf{4.717.935 bài báo bình thường (\code{Organic Impact})}, \textbf{138.025 bài báo \code{Hidden Gem}} (được các bài báo có PageRank rất cao trích dẫn dù số trích dẫn thô thấp) và \textbf{38.121 bài báo \code{Citation Inflation Suspect}} ($\ge 10$ trích dẫn, xuất bản từ năm 2000 nhưng toàn bộ trích dẫn đến từ các bài báo ngoại vi có uy tín thấp).
+\end{itemize}
+
+\subsection[Đánh giá mô hình gợi ý lai trên toàn bộ danh mục (Full-Catalog)]{Đánh giá mô hình gợi ý lai trên toàn bộ danh mục (\code{04_hybrid_recommender.py})}
+
+\subsubsection{Giao thức đánh giá Retrieve $\to$ Rank trên toàn danh mục (Temporal Split)}
+Để phản ánh trung thực bài toán gợi ý trong thực tế và tránh hai sai lệch phổ biến (rò rỉ dữ liệu tương lai và thiên lệch khi cài sẵn đáp án dương vào tập ứng viên nhỏ), hệ thống áp dụng giao thức đánh giá hai giai đoạn trên toàn bộ danh mục bài báo:
+\begin{itemize}
+  \item \textbf{Chia theo thời gian ($\text{SPLIT\_YEAR} = 2018$):} sử dụng \textbf{37.806.295} cạnh trích dẫn lịch sử ($< 2018$) để huấn luyện và \textbf{7.054.081} cạnh trích dẫn phát sinh từ năm 2018 trở đi ($\ge 2018 \to < 2018$) làm nhãn kiểm thử tương lai.
+  \item \textbf{Lấy mẫu người dùng tất định không thiên lệch:} Chọn $N = 150$ nhà nghiên cứu theo thứ tự băm \code{xxhash64(user_id)} trong nhóm đủ điều kiện ($35\text{--}150$ bài tập train, $5\text{--}30$ trích dẫn mới kiểm thử), thu được $12.099$ bài hạt giống lịch sử $S_u$ và $2.112$ trích dẫn mới thực tế $T_u$.
+  \item \textbf{Giai đoạn Retrieve ($C_u$ không cài sẵn đáp án):} Với mỗi nhà nghiên cứu $u$, tập ứng viên $C_u$ được lấy bằng hợp của top-$200$ bài có điểm tích vô hướng ALS cao nhất trên toàn bộ danh mục $373.213$ bài $\cup$ top-$200$ bài lân cận đồ thị 1-hop của $S_u$ $\cup$ top-$100$ bài phổ biến nhất tập huấn luyện (loại trừ $S_u$). Tổng cộng thu được \textbf{68.381 cặp ứng viên} ($\approx 456$ bài/người), đạt tỷ lệ thu hồi tập ứng viên \textbf{$\text{Pool Recall} = 21{,}79\%$} (trần lý thuyết của giai đoạn xếp hạng). Các đáp án trong $T_u$ không lọt vào $C_u$ vẫn được tính là dự đoán trượt.
+\end{itemize}
+
+\subsubsection{Kết quả Ablation Study và kiểm định thống kê Paired Bootstrap trên 373.213 bài báo}
+Bảng~\ref{tab:ablation} đối sánh kết quả ở $\text{Top-}10$ của 4 cấu hình mô hình với 2 đường cơ sở (\textbf{Baseline Random} có kỳ vọng lý thuyết $\mathbb{E}[\text{P@10}] = 0{,}000038$ và \textbf{Baseline Popularity} chọn 10 bài được trích dẫn nhiều nhất trong tập huấn luyện), và Bảng~\ref{tab:bootstrap} trình bày kết quả kiểm định thống kê Paired Bootstrap theo người dùng ($B = 10.000$ lần lấy mẫu lại có hoàn lại trên $N = 150$ nhà nghiên cứu, khoảng tin cậy 95\%):
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Kết quả thực nghiệm Full-Catalog Ablation Study ở $\text{Top-}10$ trên $373.213$ bài báo ($N = 150$ nhà nghiên cứu).}
+\label{tab:ablation}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X c r r r r@{}}
+\toprule
+\textbf{Cấu hình thí nghiệm (Experiment)} & \textbf{Trọng số $(\alpha, \beta, \gamma)$} & \textbf{Precision@10} & \textbf{Recall@10} & \textbf{NDCG@10} & \textbf{HitRate@10} \\
+\midrule
+\textbf{Baseline: Random} ($\mathbb{E} = 0{,}000038$) & — & $0{,}0000$ & $0{,}0000$ & $0{,}0000$ & $0{,}00\%$ \\
+\textbf{Baseline: Popularity} (Top-10 tập train) & — & $0{,}0040$ & $0{,}0027$ & $0{,}0041$ & $3{,}33\%$ \\
+\midrule
+\textbf{Exp 2: CF-only (Chỉ dùng MLlib ALS)} & $(1{,}00; 0{,}00; 0{,}00)$ & $0{,}0187$ & $0{,}0130$ & $0{,}0198$ & $12{,}67\%$ \\
+\textbf{Exp 1: Graph-only (Chỉ dùng PPR)} & $(0{,}00; 1{,}00; 0{,}00)$ & $0{,}0273$ & $0{,}0227$ & $0{,}0313$ & $22{,}00\%$ \\
+\textbf{Exp 3: Hybrid (ALS + PPR) [Đề xuất]} & $(0{,}70; 0{,}30; 0{,}00)$ & \textbf{0,0333} & \textbf{0,0242} & \textbf{0,0381} & $23{,}33\%$ \\
+\textbf{Exp 4: Full Hybrid (ALS + PPR + Recency)} & $(0{,}65; 0{,}25; 0{,}10)$ & $0{,}0320$ & $0{,}0227$ & $0{,}0347$ & \textbf{24,00\%} \\
+\midrule
+\textit{Mức cải thiện của Exp 3 so với Popularity / ALS} & — & \textbf{8,3$\times$ / +78,1\%} & \textbf{9,0$\times$ / +86,2\%} & \textbf{9,3$\times$ / +92,4\%} & \textbf{+10,66 điểm \%} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\caption{Kiểm định thống kê Paired Bootstrap theo người dùng ($B = 10.000, N = 150$, khoảng tin cậy 95\%).}
+\label{tab:bootstrap}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X c r c c@{}}
+\toprule
+\textbf{Cặp so sánh hiệu số từng người dùng $(A - B)$} & \textbf{Thước đo} & \textbf{$\Delta$ trung bình} & \textbf{Khoảng tin cậy 95\% (CI 95\%)} & \textbf{Kết luận} \\
+\midrule
+Exp 1: Graph-only (PPR) $-$ Baseline: Popularity & NDCG@10 & $+0{,}0272$ & $[+0{,}0153; +0{,}0399]$ & \textbf{A > B} \\
+Exp 1: Graph-only (PPR) $-$ Baseline: Popularity & Precision@10 & $+0{,}0233$ & $[+0{,}0133; +0{,}0347]$ & \textbf{A > B} \\
+Exp 2: CF-only (ALS) $-$ Baseline: Popularity & NDCG@10 & $+0{,}0157$ & $[+0{,}0056; +0{,}0280]$ & \textbf{A > B} \\
+Exp 2: CF-only (ALS) $-$ Baseline: Popularity & Precision@10 & $+0{,}0147$ & $[+0{,}0060; +0{,}0253]$ & \textbf{A > B} \\
+\midrule
+\textbf{Exp 3: Hybrid (ALS + PPR) $-$ Exp 2: CF-only (ALS)} & \textbf{NDCG@10} & \textbf{+0,0183} & \textbf{[+0,0072; +0,0305]} & \textbf{A > B} \\
+\textbf{Exp 3: Hybrid (ALS + PPR) $-$ Exp 2: CF-only (ALS)} & \textbf{Precision@10} & \textbf{+0,0147} & \textbf{[+0,0047; +0,0247]} & \textbf{A > B} \\
+Exp 3: Hybrid (ALS + PPR) $-$ Exp 1: Graph-only (PPR) & NDCG@10 & $+0{,}0068$ & $[-0{,}0081; +0{,}0225]$ & $\approx$ (nhiễu) \\
+Exp 3: Hybrid (ALS + PPR) $-$ Exp 1: Graph-only (PPR) & Precision@10 & $+0{,}0060$ & $[-0{,}0060; +0{,}0187]$ & $\approx$ (nhiễu) \\
+Exp 4: Hybrid + Recency $-$ Exp 3: Hybrid (ALS + PPR) & NDCG@10 & $-0{,}0034$ & $[-0{,}0086; +0{,}0012]$ & $\approx$ (nhiễu) \\
+Exp 4: Hybrid + Recency $-$ Exp 3: Hybrid (ALS + PPR) & Precision@10 & $-0{,}0013$ & $[-0{,}0053; +0{,}0027]$ & $\approx$ (nhiễu) \\
+Exp 1: Graph-only (PPR) $-$ Exp 2: CF-only (ALS) & NDCG@10 & $+0{,}0115$ & $[-0{,}0053; +0{,}0276]$ & $\approx$ (nhiễu) \\
+Exp 1: Graph-only (PPR) $-$ Exp 2: CF-only (ALS) & Precision@10 & $+0{,}0087$ & $[-0{,}0060; +0{,}0227]$ & $\approx$ (nhiễu) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{So sánh với các đường cơ sở Random và Popularity:} Trên không gian tìm kiếm $373.213$ bài báo, Exp 2 (chỉ dùng ALS) gấp $492\times$ kỳ vọng ngẫu nhiên và gấp $4{,}7\times$ Popularity; Exp 1 (chỉ dùng PPR) gấp $718\times$ Random và $6{,}8\times$ Popularity; còn hai cấu hình lai Exp 3 và Exp 4 gấp $842\times\text{--}876\times$ Random và \textbf{gấp $8{,}0\times\text{--}8{,}3\times$ Popularity}. Kiểm định Paired Bootstrap xác nhận cả nhánh PPR đơn lẻ và nhánh ALS đơn lẻ đều vượt trội có ý nghĩa thống kê so với Popularity ở mức 95\%.
+  \item \textbf{Hiệu quả cộng hưởng của mô hình lai Exp 3 (ALS + PPR) qua kiểm định Paired Bootstrap:} Kết hợp ALS và PPR trong Exp 3 đạt $\text{Precision@10} = 0{,}0333$ và $\text{NDCG@10} = 0{,}0381$. So với \textbf{chỉ dùng ALS (Exp 2)}, mức tăng quan sát được là \textbf{$+78{,}1\%$ ở P@10} ($\Delta = +0{,}0147$, $\text{CI 95\% } [+0{,}0047; +0{,}0247]$) và \textbf{$+92{,}4\%$ ở NDCG@10} ($\Delta = +0{,}0183$, $\text{CI 95\% } [+0{,}0072; +0{,}0305]$) -- \textbf{khác biệt có ý nghĩa thống kê ở mức 95\%}. So với \textbf{chỉ dùng đồ thị PPR (Exp 1)}, Exp 3 có mức tăng quan sát được trên mẫu $N = 150$ người là $+22{,}0\%$ ở P@10 ($\Delta = +0{,}0060$, $\text{CI 95\% } [-0{,}0060; +0{,}0187]$) và $+21{,}7\%$ ở NDCG@10 ($\Delta = +0{,}0068$, $\text{CI 95\% } [-0{,}0081; +0{,}0225]$), song khoảng tin cậy 95\% vẫn cắt qua $0$ do phương sai giữa các nhà nghiên cứu trên cỡ mẫu $N = 150$ (tương tự, chênh lệch quan sát được giữa Exp 1 và Exp 2 với $\Delta\text{P@10} = +0{,}0087$, $\text{CI 95\% } [-0{,}0060; +0{,}0227]$ chưa đạt ý nghĩa thống kê ở cỡ mẫu này).
+  \item \textbf{Đánh giá thành phần Recency Boost và lựa chọn cấu hình đề xuất (Exp 3):} Khi cộng thêm trọng số độ mới ($\gamma = 0{,}10$) trong Exp 4, cả $\text{Precision@10}$ ($0{,}0320$ so với $0{,}0333$, $\Delta = -0{,}0013$, $\text{CI 95\% } [-0{,}0053; +0{,}0027]$) và $\text{NDCG@10}$ ($0{,}0347$ so với $0{,}0381$, $\Delta = -0{,}0034$, $\text{CI 95\% } [-0{,}0086; +0{,}0012]$) đều giảm nhẹ so với Exp 3, còn $\text{HitRate@10}$ ($24{,}00\%$ so với $23{,}33\%$) chỉ chênh đúng $1$ nhà nghiên cứu ($36/150$ người so với $35/150$ người; phân phối cụ thể: $114$ người $0$ hit, $27$ người $1$ hit, $7$ người $2$ hit, $1$ người $3$ hit và $1$ người $4$ hit). Như vậy, \textbf{Recency không cải thiện kết quả xếp hạng và cấu hình đề xuất chính thức là Exp 3: Hybrid (ALS + PPR)} ($\alpha = 0{,}70, \beta = 0{,}30, \gamma = 0{,}00$).
+\end{itemize}
+
+\subsubsection{Nghiên cứu điển hình (Case Study): Tác giả \code{2343918166} (Hạng 150/150 -- 4/10 hit)}
+Trong nhóm $36$ nhà nghiên cứu có trích dẫn trúng ở Top-10, nhà nghiên cứu ở vị trí trung vị là tác giả \code{2226029485} (hạng $132/150$ toàn mẫu, chuyên ngành \textit{Compressed Sensing \& Image Denoising}, đạt $1/10$ hit ở vị trí hạng 5 với bài báo \textit{Bilateral filtering for gray and color images}). Để minh họa trực quan cách ba thành phần điểm $\text{ALS}$, $\text{PPR}$ và $\text{Recency}$ phối hợp xếp hạng nhiều trích dẫn đúng cùng lúc, Bảng~\ref{tab:casestudy} trình bày danh sách $\text{Top-}10$ của nhà nghiên cứu có số lượt trúng cao nhất trong mẫu đánh giá là tác giả \code{2343918166} (hạng $150/150$, chuyên ngành \textit{Computer Vision \& Deep Learning}, có $19$ trích dẫn mới sau năm 2018 và đạt \textbf{4 / 10 bài báo trúng}).
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\caption{Danh sách $\text{Top-}10$ gợi ý trên toàn danh mục cho nhà nghiên cứu \code{2343918166} (hạng $150/150$ mẫu đánh giá, đạt $4/10$ hit).}
+\label{tab:casestudy}
+\begin{tabularx}{\linewidth}{@{}c c c r r r >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Hạng} & \textbf{Kiểm chứng} & \textbf{Năm} & \textbf{Điểm Hybrid} & \textbf{ALS (norm)} & \textbf{PPR (norm)} & \textbf{Tiêu đề bài báo khoa học được gợi ý} \\
+\midrule
+1 & \textbf{HIT} & 2015 & $0{,}9398$ & $1{,}0000$ & $0{,}9191$ & ImageNet Large Scale Visual Recognition Challenge \\
+2 & — & 2014 & $0{,}9292$ & $0{,}9839$ & $0{,}9987$ & Rich Feature Hierarchies for Accurate Object Detection and Semantic Segmentation \\
+3 & \textbf{HIT} & 2015 & $0{,}8918$ & $0{,}9875$ & $0{,}7598$ & Deep Residual Learning for Image Recognition \\
+4 & \textbf{HIT} & 2014 & $0{,}8852$ & $0{,}9909$ & $0{,}8044$ & Caffe: Convolutional Architecture for Fast Feature Embedding \\
+5 & — & 2016 & $0{,}8797$ & $0{,}9500$ & $0{,}7287$ & Deep Residual Learning for Image Recognition (CVPR) \\
+6 & — & 2015 & $0{,}8762$ & $0{,}9909$ & $0{,}6883$ & Going deeper with convolutions \\
+7 & — & 2015 & $0{,}8471$ & $0{,}9173$ & $0{,}7633$ & Delving Deep into Rectifiers: Surpassing Human-Level Performance on ImageNet \\
+8 & — & 2010 & $0{,}8447$ & $0{,}9615$ & $0{,}8791$ & Object Detection with Discriminatively Trained Part-Based Models \\
+9 & \textbf{HIT} & 2012 & $0{,}8440$ & $0{,}9985$ & $0{,}7800$ & ImageNet Classification with Deep Convolutional Neural Networks \\
+10 & — & 2009 & $0{,}8405$ & $0{,}9715$ & $0{,}8361$ & ImageNet: A large-scale hierarchical image database \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection[Đánh giá khả năng mở rộng (Scalability Benchmark)]{Đánh giá khả năng mở rộng (Scalability Benchmark -- \code{05_scalability_benchmark.py})}
+
+\subsubsection{So sánh xử lý đơn máy (Single-Node In-Memory) và ngoại suy bộ nhớ}
+Thực nghiệm chạy thuật toán PageRank trong bộ nhớ đơn máy trên các tập con $50.000$ cạnh ($66.754$ đỉnh, tốn $19{,}1\text{ MB}$) và $250.000$ cạnh ($292.752$ đỉnh, tốn $86{,}1\text{ MB}$, mất $1{,}21$ giây) cho thấy: nếu nạp toàn bộ đồ thị DBLP V12 ($4.894.081$ đỉnh và $45.564.149$ cạnh) vào đối tượng \code{NetworkX DiGraph} trên một máy đơn lẻ, cấu trúc từ điển lồng nhau của Python ước tính chiếm khoảng \textbf{25,5 GB RAM}, vượt dung lượng RAM của các máy trạm hoặc node tiêu chuẩn 16--24 GB.
+
+\subsubsection{Thực nghiệm mở rộng 3 tầng dữ liệu trên Apache Spark}
+Để đánh giá đặc tính mở rộng của đường ống phân tán, chúng tôi đo thời gian thực thi và thông lượng xử lý của cả 3 thuật toán cốt lõi (Global PageRank 15 vòng lặp, Community LPA 5 vòng lặp, và huấn luyện MLlib ALS $\text{rank}=12$) trên 3 lát cắt quy mô tăng dần của DBLP V12 (Bảng~\ref{tab:scalability}):
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\caption{Kết quả benchmark khả năng mở rộng trên 3 tầng dữ liệu DBLP V12 (Databricks Serverless Spark 4.2.0).}
+\label{tab:scalability}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X r r r r r r r@{}}
+\toprule
+\textbf{Tầng dữ liệu} & \textbf{Số đỉnh} & \textbf{Số cạnh} & \textbf{Tương tác} & \textbf{PageRank} & \textbf{LPA} & \textbf{ALS Fit} & \textbf{Tổng} \\
+\midrule
+\textbf{Tier 1 ($\le 2005$)} & $1{,}26\text{M}$ & $7{,}29\text{M}$ & $7{,}82\text{M}$ & $44{,}0\text{s}$ ($165\text{K}$/s) & $28{,}4\text{s}$ ($257\text{K}$/s) & $40{,}0\text{s}$ ($196\text{K}$/s) & \textbf{112,4s} \\
+\textbf{Tier 2 ($\le 2012$)} & $2{,}76\text{M}$ & $20{,}77\text{M}$ & $22{,}27\text{M}$ & $46{,}9\text{s}$ ($443\text{K}$/s) & $57{,}6\text{s}$ ($361\text{K}$/s) & $70{,}8\text{s}$ ($314\text{K}$/s) & \textbf{175,3s} \\
+\textbf{Tier 3 (Full V12)} & $4{,}89\text{M}$ & $45{,}56\text{M}$ & $42{,}23\text{M}$ & $68{,}8\text{s}$ ($662\text{K}$/s) & $98{,}7\text{s}$ ($462\text{K}$/s) & $108{,}5\text{s}$ ($389\text{K}$/s) & \textbf{276,0s} \\
+\midrule
+\textbf{Hệ số (T3 / T1)} & \textbf{3,89$\times$} & \textbf{6,25$\times$} & \textbf{5,40$\times$} & \textbf{1,56$\times$} & \textbf{3,48$\times$} & \textbf{2,71$\times$} & \textbf{2,46$\times$} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Kết quả thực nghiệm chứng minh hai tính chất quan trọng của hệ thống phân tán:
+\begin{enumerate}
+  \item \textbf{Mở rộng dưới tuyến tính (\textit{Sub-linear Scaling}):} Khi số cạnh đồ thị tăng gấp \textbf{$6{,}25\times$} (từ $7{,}29\text{M}$ lên $45{,}56\text{M}$ cạnh) và số tương tác ALS tăng gấp \textbf{$5{,}40\times$}, tổng thời gian thực thi toàn bộ đường ống chỉ tăng \textbf{$2{,}46\times$} (từ $112{,}4\text{s}$ lên $276{,}0\text{s}$). Đặc biệt, thời gian chạy Global PageRank chỉ tăng $1{,}56\times$ ($44{,}0\text{s} \to 68{,}8\text{s}$).
+  \item \textbf{Thông lượng xử lý tăng mạnh theo quy mô dữ liệu:} Ở Tier 1 ($7{,}29\text{M}$ cạnh), chi phí điều phối cố định (khởi tạo DAG, đồng bộ hóa vòng lặp và ghi checkpoint Parquet) chiếm tỷ trọng lớn nên thông lượng PageRank đạt $165.626$ cạnh/giây. Khi lên tới Tier 3 ($45{,}56\text{M}$ cạnh), các phân vùng dữ liệu lấp đầy năng lực xử lý song song của các worker trên Databricks Serverless, đẩy thông lượng PageRank tăng gấp \textbf{$4{,}0\times$} lên \textbf{662.269 cạnh/giây} và thông lượng huấn luyện ALS tăng gấp \textbf{$2{,}0\times$} lên \textbf{389.219 tương tác/giây}.
+\end{enumerate}
+
+% ==============================================================================
+% CHƯƠNG 5: HỆ THỐNG DEMO TƯƠNG TÁC, TỔNG KẾT VÀ HƯỚNG PHÁT TRIỂN
+% ==============================================================================
+\section{Hệ thống Demo tương tác, tổng kết và hướng phát triển}
+
+\subsection[Ứng dụng Demo tương tác trên Streamlit và Apache ECharts]{Ứng dụng Demo tương tác trên Streamlit và Apache ECharts (\code{streamlit_app/app.py})}
+Để trực quan hóa toàn bộ kết quả phân tích và cho phép tương tác trực tiếp với mô hình, dự án đã xây dựng ứng dụng web bằng \textbf{Streamlit 1.67} kết hợp thư viện đồ họa \textbf{Apache ECharts} (\code{st.echarts_chart}) theo chuẩn giao diện bảng điều khiển mật độ cao (\textit{Dense Dashboard Theme} hỗ trợ cả chế độ Sáng/Tối). Ứng dụng gồm 6 phân hệ tương ứng với 5 tính năng cốt lõi và bảng kiểm định Ablation/Scalability, vận hành ở hai chế độ dữ liệu:
+\begin{itemize}
+  \item \textbf{Chế độ 1 -- DBLP V12 Snapshot (\code{data/sample/dblp_v12_snapshot.json}):} Nạp tức thời mạng con trích xuất từ DBLP V12 thật ($62$ bài báo tiêu biểu, $169$ cạnh trích dẫn) cùng toàn bộ bảng số liệu thực nghiệm đã tính toán trên Databricks Serverless (Full-Catalog Ablation Study, Case Study tác giả \code{2343918166}, Top khoảng trống nghiên cứu, Top bài báo tiềm năng, kiểm toán chu trình 2 bước và Scalability Benchmark) mà không yêu cầu kết nối đám mây.
+  \item \textbf{Chế độ 2 -- Live Databricks Serverless (\code{databricks-connect==17.3.15}):} Kết nối trực tiếp từ máy trạm tới không gian làm việc \code{workspace.default} trên Databricks Serverless, cho phép người dùng chọn hoặc nhập bất kỳ mã định danh nhà nghiên cứu (\code{Author ID}) nào trong tập $430.930$ tác giả để truy vấn lịch sử trích dẫn, lấy ứng viên đồ thị và chấm điểm lai $\text{ALS} + \text{PageRank} + \text{Recency}$ theo thời gian thực.
+\end{itemize}
+
+\subsection{Hạn chế của nghiên cứu và hướng phát triển tiếp theo}
+\begin{itemize}
+  \item \textbf{Các hạn chế thực nghiệm hiện tại (\textit{Limitations}):}
+  \begin{enumerate}
+    \item \textbf{Nút thắt ở giai đoạn thu hồi ứng viên ($\text{Pool Recall} = 21{,}79\%$):} Tới $78{,}21\%$ trích dẫn thực tế trong tương lai không lọt vào tập ứng viên $C_u$ ($\approx 456$ bài/người), đặt trần cứng cho giai đoạn xếp hạng. Đây là nút thắt cổ chai lớn nhất và là hướng cải thiện rõ ràng nhất của hệ thống.
+    \item \textbf{Tỷ lệ người dùng có $0$ hit ở $\text{Top-}10$ còn cao ($76{,}0\%$):} Khi đánh giá trung thực trên toàn danh mục $373.213$ bài báo mà không cài sẵn đáp án, vẫn có $114/150$ nhà nghiên cứu ($76{,}0\%$) không có gợi ý trúng trong $10$ vị trí đầu tiên.
+    \item \textbf{Cỡ mẫu đánh giá ($N = 150$ nhà nghiên cứu):} Cỡ mẫu $N = 150$ đủ lực thống kê để khẳng định \code{Exp 3 (ALS + PPR)} vượt \code{Exp 2 (ALS-only)}, nhưng chưa đủ rộng để phân biệt có ý nghĩa thống kê giữa \code{Exp 3 (Hybrid)} và \code{Exp 1 (PPR-only)} ($\Delta\text{P@10} = +0{,}0060$, $\text{CI 95\% } [-0{,}0060; +0{,}0187]$).
+    \item \textbf{Phạm vi đánh giá giới hạn ở nhóm Warm-start ($k\text{-core} \ge 35$) và hạn chế của ALS đơn lẻ:} Tập đánh giá chỉ gồm các tác giả nằm trong lõi hoạt động ALS ($35\text{--}150$ bài tập train). Ngay trên nhóm warm-start này, cấu hình chỉ dùng ALS (\code{Exp 2}) vẫn là cấu hình yếu nhất ($\text{P@10} = 0{,}0187$) và chỉ phát huy hiệu quả khi làm tín hiệu bổ trợ cho đồ thị PPR (\code{Exp 3}). Đối với tác giả hoặc bài báo ngoài lõi $k\text{-core} \ge 35$ (\textit{cold-start}), \code{HybridRanker} chỉ có thể dựa vào tín hiệu đồ thị \textbf{Personalized PageRank} qua phép nối ngoài (\code{full outer join}), và nhóm cold-start này chưa được đánh giá định lượng.
+    \item \textbf{Bản ghi trùng lặp trong dữ liệu gốc DBLP V12 (\textit{Entity Deduplication}):} Dữ liệu AMiner DBLP V12 tồn tại các bài báo xuất hiện dưới hai mã định danh khác nhau (ví dụ bài báo \textit{``Deep Residual Learning for Image Recognition''} xuất hiện hai lần ở hạng 3 và hạng 5 trong Case Study tác giả \code{2343918166} với ID \code{2949650786} và \code{2194775991}), làm chiếm chỗ trong $\text{Top-}10$ khi chưa khử trùng lặp theo tiêu đề chuẩn hóa.
+  \end{enumerate}
+  \item \textbf{Hướng phát triển tiếp theo:}
+  \begin{enumerate}
+    \item \textbf{Mở rộng kênh Retrieve 2-hop và khử trùng lặp thực thể:} Đưa trực tiếp ứng viên đồng tham khảo 2-hop (\textit{Bibliographic Coupling}) vào giai đoạn Retrieve để nâng $\text{Pool Recall}$ vượt mốc $21{,}8\%$, đồng thời gộp các bản ghi trùng tiêu đề chuẩn hóa trước khi trích xuất $\text{Top-}K$.
+    \item \textbf{Tích hợp nhúng ngữ nghĩa văn bản (SciBERT / SPECTER) và đánh giá Cold-start:} Kết hợp tìm kiếm lân cận xấp xỉ (ANN) trên vector nhúng tiêu đề/tóm tắt bài báo để giải quyết bài toán bài báo mới xuất bản chưa có cạnh trích dẫn (\textit{strict cold-start}) và mở rộng tập kiểm thử sang nhóm tác giả ngoài lõi ALS.
+  \end{enumerate}
+\end{itemize}
+
+\subsection{Kết luận}
+Đề tài đã hoàn thành trọn vẹn mục tiêu xây dựng một hệ thống gợi ý bài báo khoa học và phân tích mạng trích dẫn quy mô lớn trên nền tảng Apache Spark và Delta Lake. Toàn bộ mã nguồn được tổ chức theo kiến trúc phần mềm chuẩn công nghiệp (kiểm thử tự động Pytest, kiểm tra kiểu tĩnh Mypy, chuẩn hóa Ruff và quét bảo mật Gitleaks trong CI), vượt qua các thách thức kỹ thuật đặc thù của môi trường Databricks Serverless và chứng minh hiệu quả thực nghiệm thuyết phục trên toàn bộ 4,89 triệu bài báo và 45,56 triệu liên kết trích dẫn của tập dữ liệu AMiner DBLP V12.
+
+\vspace{10pt}
+\begin{thebibliography}{9}
+\footnotesize
+\bibitem{hu2008collaborative}
+Y. Hu, Y. Koren, and C. Volinsky, ``Collaborative filtering for implicit feedback datasets,'' in \textit{Proc. IEEE ICDM}, 2008, pp. 263--272.
+
+\bibitem{page1999pagerank}
+L. Page, S. Brin, R. Motwani, and T. Winograd, ``The PageRank citation ranking: Bringing order to the web,'' Stanford InfoLab, Tech. Rep., 1999.
+
+\bibitem{raghavan2007near}
+U. N. Raghavan, R. Albert, and S. Kumara, ``Near linear time algorithm to detect community structures in large-scale networks,'' \textit{Physical Review E}, vol. 76, no. 3, p. 036106, 2007.
+
+\bibitem{tang2008arnetminer}
+J. Tang, J. Zhang, L. Yao, J. Li, L. Zhang, and Z. Su, ``ArnetMiner: Extraction and mining of academic social networks,'' in \textit{Proc. ACM SIGKDD}, 2008, pp. 990--998 (AMiner DBLP Citation Network V12).
+\end{thebibliography}
+
+\end{document}

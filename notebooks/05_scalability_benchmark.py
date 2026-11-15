@@ -125,13 +125,13 @@ def run_single_node_pagerank_benchmark(edge_tuples: list[tuple[str, str]], num_i
 
     n_v = max(len(vertices), 1)
     n_e = len(edge_tuples)
-    ranks = {v: 1.0 for v in vertices}
+    ranks = dict.fromkeys(vertices, 1.0)
     reset_prob = 0.15
     damping = 1.0 - reset_prob
 
     t_pr0 = time.time()
     for _ in range(num_iter):
-        new_ranks = {v: reset_prob for v in vertices}
+        new_ranks = dict.fromkeys(vertices, reset_prob)
         for u, nbrs in out_adj.items():
             share = damping * (ranks[u] / len(nbrs))
             for v in nbrs:
@@ -177,7 +177,7 @@ extrapolated_pr_s = largest_sn["pr_15_iter_s"] * scale_factor_edges
 est_networkx_ram_gb = (total_edges * 560 + total_papers * 380) / (1024**3)
 print(
     f"⚠️ Ngoại suy Single-Node trên Full DBLP V12 ({total_edges:,} cạnh):\n"
-    f"   - Bộ nhớ RAM NetworkX DiGraph ước tính: ~{est_networkx_ram_gb:.1f} GB (vượt RAM laptop/node 16–24 GB → OOM/Swap)\n"
+    f"   - Bộ nhớ RAM NetworkX DiGraph ước tính: ~{est_networkx_ram_gb:.1f} GB (vượt RAM của máy 16–24 GB)\n"
     f"   - Thời gian 15 vòng lặp tuần tự (chưa tính GC/Swap): ~{extrapolated_pr_s:.1f}s"
 )
 
