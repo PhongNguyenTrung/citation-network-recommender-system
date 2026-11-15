@@ -58,8 +58,8 @@ def test_platform_native_fallback(sample_data_path: str):
             pagerank_df=global_pr_df,
         )
 
-        candidates_df = papers_df.select("id").withColumn(
-            "als_score", papers_df["n_citation"].cast("double")
+        candidates_df = papers_df.select(
+            "id", papers_df["n_citation"].cast("double").alias("als_score")
         )
         recs = platform.recommend_papers(["p_001", "p_002"], candidates_df, top_k=5)
         assert recs.count() > 0
