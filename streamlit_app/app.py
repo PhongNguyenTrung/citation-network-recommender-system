@@ -166,9 +166,9 @@ def live_recommend_for_author(author_id: str, top_k: int = 10) -> list[dict[str,
         return []
     import pyspark.sql.functions as F
 
-    uf_df = spark.table(f"{TARGET_SCHEMA}.als_user_factors").filter(
-        F.col("user_id") == str(author_id).strip()
-    )
+    uf_raw = spark.table(f"{TARGET_SCHEMA}.als_user_factors")
+    u_feat_col = "u_features" if "u_features" in uf_raw.columns else "features"
+    uf_df = uf_raw.filter(F.col("user_id") == str(author_id).strip())
     if uf_df.limit(1).count() == 0:
         return []
 
@@ -201,13 +201,19 @@ def live_recommend_for_author(author_id: str, top_k: int = 10) -> list[dict[str,
         .limit(80)
     )
 
-    if_df = spark.table(f"{TARGET_SCHEMA}.als_item_factors")
+    if_raw = spark.table(f"{TARGET_SCHEMA}.als_item_factors")
+    if_id_col = "item_id" if "item_id" in if_raw.columns else "id"
+    if_feat_col = "i_features" if "i_features" in if_raw.columns else "features"
+    if_df = if_raw.select(
+        F.col(if_id_col).cast("string").alias("item_id"),
+        F.col(if_feat_col).alias("i_feat"),
+    )
     pr_df = spark.table(f"{TARGET_SCHEMA}.global_pagerank")
     papers_df = spark.table(f"{TARGET_SCHEMA}.papers")
 
     scored_df = (
-        cand_df.crossJoin(uf_df.select(F.col("features").alias("u_feat")))
-        .join(if_df.select("item_id", F.col("features").alias("i_feat")), on="item_id", how="left")
+        cand_df.crossJoin(uf_df.select(F.col(u_feat_col).alias("u_feat")).limit(1))
+        .join(if_df, on="item_id", how="left")
         .join(pr_df.select(F.col("id").alias("item_id"), "global_pagerank"), on="item_id", how="left")
         .join(
             papers_df.select(
