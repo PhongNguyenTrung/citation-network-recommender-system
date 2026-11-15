@@ -10,10 +10,31 @@ Supports:
 import json
 import math
 import os
+import urllib.parse
 from typing import Any
 
 import pandas as pd
 import streamlit as st
+
+
+def build_scholar_url(title: str) -> str:
+    """Returns a Google Scholar search URL for the given paper title."""
+    q = urllib.parse.quote_plus(str(title).strip())
+    return f"https://scholar.google.com/scholar?q={q}"
+
+
+def build_semantic_scholar_url(title: str) -> str:
+    """Returns a Semantic Scholar search URL for the given paper title."""
+    q = urllib.parse.quote_plus(str(title).strip())
+    return f"https://www.semanticscholar.org/search?q={q}"
+
+
+def build_openalex_url(paper_id: str, title: str) -> str:
+    """Returns direct OpenAlex Work URL if `paper_id` is a numeric MAG/DBLP v12 ID, else Scholar."""
+    pid = str(paper_id).strip()
+    if pid.isdigit():
+        return f"https://openalex.org/W{pid}"
+    return build_scholar_url(title)
 
 # ==============================================================================
 # Page configuration
@@ -708,6 +729,8 @@ if tab1.open:
                                 + w_gamma * item["recency_score"],
                                 4,
                             )
+                            item["Scholar"] = build_scholar_url(item["title"])
+                            item["OpenAlex"] = build_openalex_url(item["id"], item["title"])
                         live_df = pd.DataFrame(live_recs).sort_values(
                             "Hybrid score", ascending=False
                         )
@@ -727,6 +750,12 @@ if tab1.open:
                                     "Recency", format="%.4f"
                                 ),
                                 "n_citation": st.column_config.NumberColumn("Citations"),
+                                "Scholar": st.column_config.LinkColumn(
+                                    "Google Scholar", display_text="Scholar ↗"
+                                ),
+                                "OpenAlex": st.column_config.LinkColumn(
+                                    "OpenAlex", display_text="OpenAlex ↗"
+                                ),
                             },
                             hide_index=True,
                             alt="Live hybrid paper recommendations computed on Databricks Serverless",
@@ -766,6 +795,8 @@ if tab1.open:
                             "ALS (norm)": round(item["als_score"], 4),
                             "PPR (norm)": round(item["ppr_score"], 4),
                             "Recency": round(item["recency_score"], 4),
+                            "Scholar": build_scholar_url(item["title"]),
+                            "OpenAlex": build_openalex_url(item.get("id", ""), item["title"]),
                         }
                     )
                 cs_df = pd.DataFrame(cs_rows).sort_values("Hybrid Score", ascending=False)
@@ -774,6 +805,12 @@ if tab1.open:
                     column_config={
                         "Hybrid Score": st.column_config.ProgressColumn(
                             "Hybrid score", min_value=0.0, max_value=1.0, format="%.4f"
+                        ),
+                        "Scholar": st.column_config.LinkColumn(
+                            "Google Scholar", display_text="Scholar ↗"
+                        ),
+                        "OpenAlex": st.column_config.LinkColumn(
+                            "OpenAlex", display_text="OpenAlex ↗"
                         ),
                     },
                     hide_index=True,
@@ -828,6 +865,23 @@ if tab1.open:
                 kws = seed_paper.get("keywords", [])
                 if kws:
                     st.markdown("Topics: " + " ".join([f":gray-badge[{kw}]" for kw in kws[:6]]))
+                with st.container(horizontal=True):
+                    st.link_button(
+                        "Google Scholar",
+                        build_scholar_url(seed_paper.get("title", "")),
+                        icon=":material/school:",
+                    )
+                    st.link_button(
+                        "Semantic Scholar",
+                        build_semantic_scholar_url(seed_paper.get("title", "")),
+                        icon=":material/travel_explore:",
+                    )
+                    if str(seed_paper.get("id", "")).isdigit():
+                        st.link_button(
+                            "OpenAlex record",
+                            build_openalex_url(seed_paper["id"], seed_paper.get("title", "")),
+                            icon=":material/open_in_new:",
+                        )
 
         rec_list = []
         seed_refs = set(seed_paper.get("references", []))
@@ -928,6 +982,23 @@ if tab1.open:
                     st.markdown(f"**{item['title']}**")
                     st.caption(f"Authors: {', '.join(item['authors'])}")
                     st.markdown(f":blue[**Why recommended:**] {item['explanation']}")
+                    with st.container(horizontal=True):
+                        st.link_button(
+                            "Google Scholar",
+                            build_scholar_url(item["title"]),
+                            icon=":material/school:",
+                        )
+                        st.link_button(
+                            "Semantic Scholar",
+                            build_semantic_scholar_url(item["title"]),
+                            icon=":material/travel_explore:",
+                        )
+                        if str(item["id"]).isdigit():
+                            st.link_button(
+                                "OpenAlex",
+                                build_openalex_url(item["id"], item["title"]),
+                                icon=":material/open_in_new:",
+                            )
 
                 with col_c2:
                     st.metric(
@@ -1146,6 +1217,8 @@ if tab3.open:
                     "Authority Score": round(authority, 3),
                     "Rising Score": min(1.0, rising_score),
                     "Projected Cites (+3 yrs)": max(cites + 100, projected_cites),
+                    "Scholar": build_scholar_url(p["title"]),
+                    "OpenAlex": build_openalex_url(p.get("id", ""), p["title"]),
                 }
             )
 
@@ -1176,6 +1249,12 @@ if tab3.open:
                             ),
                             "Projected Cites (+3 yrs)": st.column_config.NumberColumn(
                                 "Projected citations (+3 yrs)"
+                            ),
+                            "Scholar": st.column_config.LinkColumn(
+                                "Google Scholar", display_text="Scholar ↗"
+                            ),
+                            "OpenAlex": st.column_config.LinkColumn(
+                                "OpenAlex", display_text="OpenAlex ↗"
                             ),
                         },
                         hide_index=True,
@@ -1292,6 +1371,15 @@ if tab4.open:
                 },
             ]
 
+        anom_rows = []
+        for row in anomaly_data:
+            r_copy = dict(row)
+            r_copy["Scholar"] = build_scholar_url(r_copy.get("Title", ""))
+            r_copy["OpenAlex"] = build_openalex_url(
+                r_copy.get("Paper ID", ""), r_copy.get("Title", "")
+            )
+            anom_rows.append(r_copy)
+
         with st.container(border=True):
             st.subheader(
                 "Cohort-normalized PageRank anomaly audit (1% tails per publication year)",
@@ -1299,10 +1387,16 @@ if tab4.open:
                 anchor=False,
             )
             st.dataframe(
-                pd.DataFrame(anomaly_data),
+                pd.DataFrame(anom_rows),
                 column_config={
                     "Observed PageRank": st.column_config.NumberColumn(
                         "Observed PageRank", format="%.6f"
+                    ),
+                    "Scholar": st.column_config.LinkColumn(
+                        "Google Scholar", display_text="Scholar ↗"
+                    ),
+                    "OpenAlex": st.column_config.LinkColumn(
+                        "OpenAlex", display_text="OpenAlex ↗"
                     ),
                 },
                 hide_index=True,
