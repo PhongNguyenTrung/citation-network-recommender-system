@@ -238,7 +238,7 @@ Tương quan Pearson (bậc vào, \code{n_citation}) & $0{,}90$ \\
 \section{Phương pháp}\label{sec:method}
 
 \subsection{Kiến trúc tổng thể}
-Hình~\ref{fig:arch} mô tả kiến trúc hệ thống. Từ hai bảng \code{papers} và \code{citations}, hai nhánh tính toán chạy độc lập: nhánh đồ thị tính PageRank, cộng đồng và các mẫu trích dẫn; nhánh lọc cộng tác huấn luyện ALS trên ma trận tác giả--bài báo. Kết quả hai nhánh được lưu thành bảng và được bộ xếp hạng lai kết hợp. Năm chức năng phân tích (gợi ý bài báo, khoảng trống nghiên cứu, bài báo tiềm năng, kiểm tra trích dẫn bất thường, gợi ý nơi công bố) dùng chung các bảng này.
+Hình~\ref{fig:arch} mô tả kiến trúc hệ thống. Từ hai bảng \code{papers} và \code{citations}, hai nhánh tính toán chạy độc lập: nhánh đồ thị tính PageRank, cộng đồng và các mẫu trích dẫn; nhánh lọc cộng tác huấn luyện ALS trên ma trận tác giả--bài báo. Kết quả hai nhánh được lưu thành bảng và được bộ xếp hạng lai kết hợp. Năm chức năng phân tích (gợi ý bài báo, khoảng trống nghiên cứu, bài báo tiềm năng, kiểm tra trích dẫn bất thường, gợi ý nơi công bố) dùng chung các bảng này. Báo cáo trình bày phương pháp và đánh giá cho gợi ý bài báo (Mục~\ref{sec:results-rec}), khoảng trống nghiên cứu, trích dẫn qua lại và bất thường PageRank, bao gồm viên ngọc ẩn (Mục~\ref{sec:results-graph}). Gợi ý nơi công bố và dự đoán bài báo đang lên (\textit{rising star}) có trong mã nguồn và ứng dụng minh họa nhưng chưa được đánh giá định lượng, nên không được trình bày ở đây.
 
 \begin{figure}[htbp]
 \centering
@@ -333,7 +333,7 @@ Gọi $\mathrm{vol}(A)$ là số đầu mút cạnh nằm trong cộng đồng $
   E_{\mathrm{exp}}(A, B) = \frac{\mathrm{vol}(A)\, \mathrm{vol}(B)}{2|E|}, \qquad
   \mathrm{bridge\_ratio}(A, B) = \frac{E_{\mathrm{obs}}(A, B)}{E_{\mathrm{exp}}(A, B)},
 \end{equation}
-với $E_{\mathrm{obs}}$ là số cạnh quan sát được giữa hai cộng đồng. Chỉ xét các cặp cộng đồng có ít nhất 1.000 bài, có chung ít nhất hai lĩnh vực đặc trưng (\code{fos}), và có $\mathrm{bridge\_ratio} < 1$. Độ tương đồng chủ đề là chỉ số Jaccard có trọng số IDF, để việc chung các lĩnh vực rộng như ``Mathematics'' đóng góp ít hơn chung các lĩnh vực hẹp. Các cặp được xếp theo $\mathrm{gap\_score} = \mathrm{sim}(A, B) \cdot (1 - \mathrm{bridge\_ratio})$. Mã nguồn hiện tại còn loại các cặp có $E_{\mathrm{exp}} < 10$, vì khi kỳ vọng nhỏ, việc không quan sát được cạnh nào chưa phải bằng chứng (với $E_{\mathrm{exp}} = 2{,}7$, xác suất Poisson của 0 cạnh là khoảng $7\%$).
+với $E_{\mathrm{obs}}$ là số cạnh quan sát được giữa hai cộng đồng. Chỉ xét các cặp cộng đồng có ít nhất 1.000 bài, có chung ít nhất hai lĩnh vực đặc trưng (\code{fos}), và có $\mathrm{bridge\_ratio} < 1$. Độ tương đồng chủ đề là chỉ số Jaccard có trọng số IDF, để việc chung các lĩnh vực rộng như ``Mathematics'' đóng góp ít hơn chung các lĩnh vực hẹp. Các cặp được xếp theo $\mathrm{gap\_score} = \mathrm{sim}(A, B) \cdot (1 - \mathrm{bridge\_ratio})$. Các cặp có $E_{\mathrm{exp}} < 10$ bị loại, vì khi kỳ vọng nhỏ, việc không quan sát được cạnh nào chưa phải bằng chứng (với $E_{\mathrm{exp}} = 2{,}7$, xác suất Poisson của 0 cạnh là khoảng $7\%$).
 
 \paragraph{Trích dẫn qua lại.}
 Mọi cặp $(a, b)$ với $a \to b$ và $b \to a$ được phân loại thành: \textsc{lỗi dữ liệu} nếu năm xuất bản lệch hơn 1 năm (thường do bản tái bản), \textsc{tự trích dẫn} nếu hai bài có chung tác giả (theo mã tác giả hoặc tên đã chuẩn hóa), và \textsc{cần xem xét} trong các trường hợp còn lại. Cặp tác giả lặp lại ở nhiều cặp \textsc{cần xem xét} và chưa từng đồng tác giả được đánh dấu là nghi vấn nhóm trích dẫn qua lại \cite{fister2016cartels}.
@@ -377,7 +377,7 @@ Các độ đo được lấy trung bình trên 150 tác giả, với $K = 10$.
 Để so sánh hai cấu hình $A$ và $B$, chúng tôi dùng bootstrap ghép cặp theo người dùng \cite{efron1993, smucker2007}: lấy mẫu có hoàn lại 150 tác giả, tính trung bình hiệu số $A - B$ trên mẫu, lặp $B = 10.000$ lần, và lấy khoảng phân vị $[2{,}5\%;\, 97{,}5\%]$ làm khoảng tin cậy 95\%. Khác biệt được coi là có ý nghĩa khi khoảng tin cậy không chứa 0.
 
 \subsection{Đường cơ sở và cấu hình}
-Bảng~\ref{tab:configs} liệt kê các cấu hình. Đường cơ sở \textit{Random} chọn ngẫu nhiên 10 bài trong tập ứng viên; giá trị kỳ vọng của P@10 khi chọn ngẫu nhiên trên toàn danh mục là $\overline{|T_a|} / 373.213 \approx 0{,}000038$. Đường cơ sở \textit{Popularity} gợi ý 10 bài được trích dẫn nhiều nhất trong tập huấn luyện mà tác giả chưa trích dẫn. Các trọng số của Exp~3 và Exp~4 được chọn trước khi chạy đánh giá; đề tài không có tập kiểm định riêng để tinh chỉnh.
+Bảng~\ref{tab:configs} liệt kê các cấu hình. Đường cơ sở \textit{Random} chọn ngẫu nhiên 10 bài trong toàn danh mục, trừ các bài trong $S_a$; giá trị kỳ vọng của P@10 là $\overline{|T_a|} / 373.213 \approx 0{,}000038$. Đường cơ sở \textit{Popularity} gợi ý 10 bài được trích dẫn nhiều nhất trong tập huấn luyện mà tác giả chưa trích dẫn. Các trọng số của Exp~3 và Exp~4 được chọn trước khi chạy đánh giá; đề tài không có tập kiểm định riêng để tinh chỉnh.
 
 \begin{table}[htbp]
 \centering
@@ -388,7 +388,7 @@ Bảng~\ref{tab:configs} liệt kê các cấu hình. Đường cơ sở \textit
 \toprule
 Ký hiệu & Mô tả & $(\alpha_h, \beta_h, \gamma_h)$ \\
 \midrule
-Random & Chọn ngẫu nhiên trong tập ứng viên & -- \\
+Random & Chọn ngẫu nhiên trong toàn danh mục & -- \\
 Popularity & Trích dẫn nhiều nhất trong tập huấn luyện & -- \\
 Exp 1 (PPR) & Chỉ tín hiệu đồ thị & $(0;\, 1;\, 0)$ \\
 Exp 2 (ALS) & Chỉ lọc cộng tác & $(1;\, 0;\, 0)$ \\
@@ -459,7 +459,7 @@ $A - B$ & Độ đo & $\bar{\Delta}$ & KTC 95\% & \\
 Mọi cấu hình đều vượt xa giá trị kỳ vọng ngẫu nhiên: P@10 của ALS gấp khoảng 490 lần, của mô hình lai gấp khoảng 880 lần. So với Popularity, cả tín hiệu đồ thị (Exp~1) lẫn ALS (Exp~2) đều cao hơn có ý nghĩa thống kê. Một giải thích khả dĩ cho việc Popularity yếu là đáp án chỉ gồm các trích dẫn \emph{mới} của từng tác giả, trong khi các tác giả tích cực thường đã trích dẫn những bài phổ biến nhất từ trước.
 
 \paragraph{Hiệu quả của mô hình lai.}
-Exp~3 cao hơn ALS đơn lẻ $78\%$ ở P@10 và $92\%$ ở NDCG@10, và cả hai khác biệt đều có ý nghĩa. Ngược lại, Exp~3 chỉ cao hơn tín hiệu đồ thị đơn lẻ $22\%$ ở cả hai độ đo, và khoảng tin cậy chứa 0. Khác biệt giữa Exp~1 và Exp~2 cũng chưa có ý nghĩa. Như vậy, với $N = 150$, dữ liệu ủng hộ kết luận rằng thêm tín hiệu đồ thị cải thiện ALS, nhưng chưa đủ để kết luận rằng thêm ALS cải thiện tín hiệu đồ thị. Thành phần $\mathrm{PR}(i)$ và bước đi đồ thị 1-hop/2-hop đều được tính hoàn toàn trên đồ thị huấn luyện ($< \tau$, $4.242.330$ đỉnh) nên không chứa thông tin tương lai; thực tế $500 \cdot \mathrm{PR}(i) \le 0{,}004$ với $99{,}9\%$ số bài, nhỏ hơn nhiều so với hai số hạng $\log(1+w)$.
+Exp~3 cao hơn ALS đơn lẻ $78\%$ ở P@10 và $92\%$ ở NDCG@10, và cả hai khác biệt đều có ý nghĩa. Ngược lại, Exp~3 chỉ cao hơn tín hiệu đồ thị đơn lẻ $22{,}0\%$ ở P@10 và $21{,}3\%$ ở NDCG@10, và cả hai khoảng tin cậy đều chứa 0. Khác biệt giữa Exp~1 và Exp~2 cũng chưa có ý nghĩa. Như vậy, với $N = 150$, dữ liệu ủng hộ kết luận rằng thêm tín hiệu đồ thị cải thiện ALS, nhưng chưa đủ để kết luận rằng thêm ALS cải thiện tín hiệu đồ thị.
 
 \paragraph{Thành phần độ mới.}
 Thêm $\rho$ (Exp~4) làm giảm nhẹ P@10 và NDCG@10 so với Exp~3, và cả hai khoảng tin cậy đều chứa 0. Hit@10 tăng từ $23{,}33\%$ lên $24{,}00\%$, tương ứng đúng một tác giả (36 so với 35). Chúng tôi không tìm thấy bằng chứng rằng thành phần độ mới có ích, và chọn Exp~3 làm cấu hình đề xuất.
@@ -496,7 +496,7 @@ Hạng & Đúng & Năm & $s$ & $\tilde{s}_{\mathrm{ALS}}$ & $\tilde{g}$ & Tiêu 
 \subsection{RQ3: Phân tích đồ thị}\label{sec:results-graph}
 
 \paragraph{Tính hợp lý của PageRank.}
-PageRank 15 vòng trên toàn đồ thị hoàn thành trong 63,3 giây. Tương quan hạng Spearman giữa PageRank và số trích dẫn là $r_s = 0{,}8977$: hai đại lượng nhất quán nhưng không trùng nhau. Vì PageRank dồn về các bài cũ, so sánh hạng toàn cục giữa các thời kỳ không công bằng; Bảng~\ref{tab:landmarks} vì vậy báo cáo thêm hạng trong cùng năm xuất bản của một số bài kinh điển được chọn trước. Các bài này đứng trong nhóm đầu của năm tương ứng. Riêng ``Attention Is All You Need'' (2017) đứng hạng 11 trong năm, phù hợp với việc dữ liệu chỉ ghi nhận các trích dẫn đến năm 2020.
+PageRank 15 vòng trên toàn đồ thị hoàn thành trong 63,3 giây. Con số này khác với 68,8 giây ở Bảng~\ref{tab:scalability} vì hai số đo đến từ hai lần chạy khác nhau (notebook phân tích đồ thị và notebook đo khả năng mở rộng); môi trường serverless không bảo đảm cùng tài nguyên giữa các lần chạy. Tương quan hạng Spearman giữa PageRank và số trích dẫn là $r_s = 0{,}8977$: hai đại lượng nhất quán nhưng không trùng nhau. Vì PageRank dồn về các bài cũ, so sánh hạng toàn cục giữa các thời kỳ không công bằng; Bảng~\ref{tab:landmarks} vì vậy báo cáo thêm hạng trong cùng năm xuất bản của một số bài kinh điển được chọn trước. Các bài này đứng trong nhóm đầu của năm tương ứng. Riêng ``Attention Is All You Need'' (2017) đứng hạng 11 trong năm, phù hợp với việc dữ liệu chỉ ghi nhận các trích dẫn đến năm 2020.
 
 \begin{table}[htbp]
 \centering
@@ -517,7 +517,7 @@ Attention Is All You Need (arXiv) & 2017 & $2.892$ & $26.208$ & $11 / 322.915$ \
 \end{table}
 
 \paragraph{Cộng đồng và khoảng trống nghiên cứu.}
-Label Propagation (5 vòng, 99,7 giây) chia đồ thị thành 876.981 cộng đồng, trong đó 788.655 cộng đồng chỉ có một bài. 547 cộng đồng có từ 1.000 bài trở lên, chứa tổng cộng 1.629.585 bài. Các cộng đồng lớn nhất tương ứng với các lĩnh vực như học máy và nhận dạng mẫu (78.755 bài), quản lý tri thức (63.498 bài), khai phá dữ liệu và truy hồi thông tin (38.831 bài) và tính toán phân tán (24.862 bài). Số lượng lớn cộng đồng một bài là đặc điểm đã biết của Label Propagation trên đồ thị thưa với nhiều đỉnh bậc thấp. Phép so sánh với mô hình cấu hình (31,2 giây, lọc $E_{\mathrm{exp}} \ge 10$) cho 13.992 cặp cộng đồng liên quan có $\mathrm{bridge\_ratio} < 1$. Các cặp đứng đầu chủ yếu nằm trong các cụm mạng máy tính, xử lý ảnh và khai phá dữ liệu (kỳ vọng 15--202 cạnh cầu nối nhưng chỉ quan sát được 1--31 cạnh).
+Label Propagation (5 vòng, 99,7 giây) chia đồ thị thành 876.981 cộng đồng, trong đó 788.655 cộng đồng chỉ có một bài. 547 cộng đồng có từ 1.000 bài trở lên, chứa tổng cộng 1.629.585 bài. Các cộng đồng lớn nhất tương ứng với các lĩnh vực như học máy và nhận dạng mẫu (78.755 bài), quản lý tri thức (63.498 bài), khai phá dữ liệu và truy hồi thông tin (38.831 bài) và tính toán phân tán (24.862 bài). Số lượng lớn cộng đồng một bài là đặc điểm đã biết của Label Propagation trên đồ thị thưa với nhiều đỉnh bậc thấp. Phép so sánh với mô hình cấu hình (31,2 giây, lọc $E_{\mathrm{exp}} \ge 10$) cho 13.992 cặp cộng đồng liên quan có $\mathrm{bridge\_ratio} < 1$. Các cặp đứng đầu chủ yếu nằm trong các cụm mạng máy tính, xử lý ảnh và khai phá dữ liệu (kỳ vọng 11,6--202 cạnh cầu nối nhưng chỉ quan sát được 1--31 cạnh). Tuy vậy, không phải cặp nào cũng là khoảng trống liên ngành. Trong 10 cặp đứng đầu, nhiều cặp có năm xuất bản trung vị lệch nhau xa (2010 và 1997, 2014 và 1998, 2008 và 2018). Những cặp này nhiều khả năng là cùng một lĩnh vực ở hai thời kỳ: bài cũ không thể trích dẫn bài mới, nên số cạnh giữa chúng thấp hơn kỳ vọng của mô hình cấu hình, vốn không tính đến thời gian. Mô hình rỗng tốt hơn cần điều kiện hóa theo năm xuất bản; đến khi có mô hình đó, danh sách này chỉ nên được xem là gợi ý để kiểm tra.
 
 \paragraph{Trích dẫn qua lại.}
 Đồ thị có 87.396 cặp bài trích dẫn lẫn nhau (6,7 giây). Trong đó 51.959 cặp ($59{,}5\%$) là tự trích dẫn, 13.256 cặp ($15{,}2\%$) là lỗi dữ liệu và 22.181 cặp ($25{,}4\%$) cần xem xét. Trong nhóm cần xem xét, 8.193 cặp tác giả trích dẫn qua lại ở ít nhất hai cặp bài; cặp nhiều nhất có 7 cặp bài. Đây là danh sách để con người kiểm tra, không phải kết luận về hành vi sai trái.
@@ -558,7 +558,7 @@ Về phía xử lý trên một máy, PageRank 15 vòng bằng Python thuần tr
 \paragraph{Tính hợp lệ nội tại.}
 \begin{itemize}
   \item \textit{Không có tập kiểm định riêng.} Trọng số của mô hình lai ($0{,}70 / 0{,}30$) và các hệ số trong $g$ được chọn thủ công trước khi chạy đánh giá. Chúng không được tối ưu trên tập kiểm thử, nhưng đề tài cũng không có tập kiểm định riêng để chứng minh lựa chọn này là tối ưu.
-  \item \textit{Kiểm soát rò rỉ dữ liệu theo thời gian.} Để tránh sử dụng thông tin tương lai khi đánh giá gợi ý, $\mathrm{PR}(i)$ và các bước đi đồ thị 1-hop/2-hop đều được tính lại hoàn toàn trên đồ thị huấn luyện ($< 2018$, \code{train_pagerank}); toàn bộ số liệu ở Mục~\ref{sec:results-graph} cũng đã được chạy lại trên phiên bản mã nguồn hiện tại ($E_{\mathrm{exp}} \ge 10$, khớp tác giả theo tên chuẩn hóa, và đuôi $1\%$ theo từng nhóm năm).
+  \item \textit{Rò rỉ thông tin theo thời gian.} Trong phiên bản đầu của giao thức đánh giá, thành phần $\mathrm{PR}(i)$ được lấy từ PageRank trên toàn đồ thị, bao gồm các trích dẫn từ năm 2018 trở đi. Chúng tôi đã sửa bằng cách tính lại PageRank chỉ trên đồ thị huấn luyện (4.242.330 bài xuất bản trước 2018); các bước đi 1-hop và 2-hop cũng chỉ dùng cạnh huấn luyện. Kết quả gần như không đổi: NDCG@10 của Exp~1 từ $0{,}0313$ thành $0{,}0314$, các độ đo khác giữ nguyên ở bốn chữ số thập phân, và các cận của khoảng tin cậy lệch nhiều nhất $0{,}0001$. Kết luận của Mục~\ref{sec:results-rec} vì vậy không phụ thuộc vào rò rỉ này.
 \end{itemize}
 
 \paragraph{Tính hợp lệ bên ngoài.}
