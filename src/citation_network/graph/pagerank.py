@@ -45,13 +45,11 @@ class PageRankAnalyzer:
         """Computes global PageRank score for each paper node.
 
         Uses GraphFrames if available, otherwise executes distributed power iteration.
+        Both engines run exactly `max_iter` iterations; `tol` is not used, because GraphFrames
+        accepts only one of `maxIter` and `tol` and a fixed count keeps the engines comparable.
         """
         if self.graph is not None and hasattr(self.graph, "pageRank"):
-            results = self.graph.pageRank(
-                resetProbability=self.reset_prob,
-                tol=self.tol,
-                maxIter=max_iter,
-            )
+            results = self.graph.pageRank(resetProbability=self.reset_prob, maxIter=max_iter)
             return results.vertices.select(
                 F.col("id"),
                 F.col("pagerank").alias("global_pagerank"),
@@ -86,68 +84,58 @@ class PageRankAnalyzer:
                 "global_pagerank", "ppr_score"
             )
 
-        # Normalize weights
-        num_seeds = len(seed_paper_ids)
-        if weights is None or len(weights) != num_seeds:
-            norm_weights = [1.0 / num_seeds] * num_seeds
-        else:
-            w_sum = sum(weights)
-            norm_weights = (
-                [w / w_sum for w in weights] if w_sum > 0 else [1.0 / num_seeds] * num_seeds
-            )
+        seed_weights = self._normalize_seed_weights(seed_paper_ids, weights)
 
         use_graphframes = (
             direction == "out" and self.graph is not None and hasattr(self.graph, "pageRank")
         )
 
-        # Single seed with GraphFrames
-        if use_graphframes and num_seeds == 1:
-            results = self.graph.pageRank(
-                resetProbability=self.reset_prob,
-                maxIter=max_iter,
-                sourceId=seed_paper_ids[0],
-            )
-            return results.vertices.select(
-                F.col("id"),
-                F.col("pagerank").alias("ppr_score"),
-            )
-
-        # Multi-seed with GraphFrames
         if use_graphframes:
-            combined_df = None
-            for seed_id, weight in zip(seed_paper_ids, norm_weights, strict=False):
-                single_res = self.graph.pageRank(
+            # PPR is linear in the teleport vector, so a multi-seed walk is the weighted sum
+            # of one single-source walk per seed.
+            per_seed = [
+                self.graph.pageRank(
                     resetProbability=self.reset_prob,
                     maxIter=max_iter,
                     sourceId=seed_id,
                 ).vertices.select(
                     F.col("id"),
-                    (F.col("pagerank") * F.lit(weight)).alias("weighted_ppr"),
+                    (F.col("pagerank") * F.lit(weight)).alias("ppr_score"),
                 )
-
-                if combined_df is None:
-                    combined_df = single_res
-                else:
-                    combined_df = (
-                        combined_df.join(single_res, on="id", how="outer")
-                        .fillna({"weighted_ppr": 0.0})
-                        .withColumn(
-                            "weighted_ppr",
-                            F.coalesce(combined_df["weighted_ppr"], F.lit(0.0))
-                            + F.coalesce(single_res["weighted_ppr"], F.lit(0.0)),
-                        )
-                    )
-
-            if combined_df is not None:
-                return combined_df.withColumnRenamed("weighted_ppr", "ppr_score")
+                for seed_id, weight in seed_weights.items()
+            ]
+            combined = per_seed[0]
+            for single in per_seed[1:]:
+                combined = combined.unionByName(single)
+            if len(per_seed) == 1:
+                return combined
+            return combined.groupBy("id").agg(F.sum("ppr_score").alias("ppr_score"))
 
         # Native distributed PySpark multi-seed power iteration
         return self._run_native_pagerank(
             max_iter=max_iter,
-            seed_paper_ids=seed_paper_ids,
-            weights=norm_weights,
+            seed_paper_ids=list(seed_weights),
+            weights=list(seed_weights.values()),
             undirected=direction == "both",
         ).withColumnRenamed("score", "ppr_score")
+
+    @staticmethod
+    def _normalize_seed_weights(
+        seed_paper_ids: list[str], weights: list[float] | None
+    ) -> dict[str, float]:
+        """Maps each distinct seed to its share of the teleport mass (shares sum to 1).
+
+        Weights of a seed listed twice are added up. Missing, mismatched or non-positive
+        weights fall back to one share per listed seed.
+        """
+        num_seeds = len(seed_paper_ids)
+        if weights is None or len(weights) != num_seeds or sum(weights) <= 0:
+            weights = [1.0] * num_seeds
+        total = float(sum(weights))
+        seed_weights: dict[str, float] = {}
+        for seed_id, weight in zip(seed_paper_ids, weights, strict=True):
+            seed_weights[seed_id] = seed_weights.get(seed_id, 0.0) + weight / total
+        return seed_weights
 
     def _run_native_pagerank(
         self,
@@ -160,6 +148,11 @@ class PageRankAnalyzer:
 
         Ensures 100% functionality on environments without the GraphFrames JAR.
         `undirected=True` lets the walk follow citations in both directions.
+
+        Each iteration computes PR(v) = (1 - d) * t(v) + d * sum_{(u,v) in E} PR(u) / k_out(u),
+        where t is uniform (global) or the seed distribution (personalized). Rank held by
+        vertices without out-edges is not redistributed, so scores sum to at most 1; rankings
+        are unaffected for global PageRank and downstream code only uses ratios and ranks.
         """
         if self.vertices_df is None or self.edges_df is None:
             raise ValueError("Vertices and edges DataFrames must be provided for native PageRank.")
@@ -187,26 +180,22 @@ class PageRankAnalyzer:
 
         # Setup teleportation / personalization vector
         if seed_paper_ids:
-            num_seeds = len(seed_paper_ids)
-            seed_w = weights if weights else [1.0 / num_seeds] * num_seeds
-            seed_dict = dict(zip(seed_paper_ids, seed_w, strict=False))
+            seed_dict = self._normalize_seed_weights(seed_paper_ids, weights)
+            seed_map = F.create_map([F.lit(x) for item in seed_dict.items() for x in item])
+            raw_teleport = v_df.withColumn(
+                "teleport", F.coalesce(seed_map[F.col("id")], F.lit(0.0)).cast("double")
+            )
 
-            # Base jump vector
-            teleport_df = v_df.withColumn(
-                "teleport",
-                F.coalesce(
-                    F.when(
-                        F.col("id").isin(seed_paper_ids),
-                        F.create_map(
-                            [
-                                F.lit(k)
-                                for item in seed_dict.items()
-                                for k in [item[0], F.lit(item[1])]
-                            ]
-                        )[F.col("id")],
-                    ),
-                    F.lit(0.0),
-                ).cast("double"),
+            # Seeds absent from the graph would take their share of the teleport mass with
+            # them; the mass is spread over the seeds that are present instead. With no seed
+            # present every score stays 0.
+            teleport_df = raw_teleport.crossJoin(
+                raw_teleport.agg(F.sum("teleport").alias("teleport_total"))
+            ).select(
+                "id",
+                F.when(F.col("teleport_total") > 0, F.col("teleport") / F.col("teleport_total"))
+                .otherwise(F.lit(0.0))
+                .alias("teleport"),
             )
         else:
             base_val = 1.0 / n_vertices

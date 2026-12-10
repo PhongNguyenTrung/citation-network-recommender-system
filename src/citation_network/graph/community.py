@@ -79,10 +79,14 @@ class CommunityDetector:
         )
 
         for iteration in range(1, max_iter + 1):
-            # Propagate neighbor labels
-            neighbor_labels = (
+            # Each node votes for its current label alongside its neighbors. Without that vote
+            # synchronous updates oscillate on bipartite structures: the two ends of an edge,
+            # or a hub and the leaves that only cite it, swap labels every iteration and never
+            # end up in the same community.
+            votes = (
                 undirected_edges.join(labels.withColumnRenamed("id", "src"), on="src", how="inner")
                 .select(F.col("dst").alias("id"), F.col("community"))
+                .unionByName(labels.select("id", "community"))
                 .groupBy("id", "community")
                 .agg(F.count("*").alias("count"))
             )
@@ -91,11 +95,7 @@ class CommunityDetector:
             w = F.row_number().over(
                 Window.partitionBy("id").orderBy(F.col("count").desc(), F.col("community").asc())
             )
-            labels = (
-                neighbor_labels.withColumn("rn", w)
-                .filter(F.col("rn") == 1)
-                .select("id", "community")
-            )
+            labels = votes.withColumn("rn", w).filter(F.col("rn") == 1).select("id", "community")
             labels = ckpt.maybe_checkpoint(labels, iteration, "labels")
 
         return labels.unionByName(isolated)
