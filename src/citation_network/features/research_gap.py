@@ -35,6 +35,7 @@ class ResearchGapDetector:
         communities_df: DataFrame,
         min_community_size: int = 10,
         density_threshold: float = 0.005,
+        min_expected_bridges: float = 10.0,
     ) -> DataFrame:
         """Identify pairs of communities with semantic affinity but sparse citations."""
         comm_col = "community" if "community" in communities_df.columns else "label"
@@ -46,33 +47,20 @@ class ResearchGapDetector:
                 edges_df=self.citations_df,
                 papers_df=self.papers_df,
                 min_community_size=min_community_size,
+                min_expected_bridges=min_expected_bridges,
             )
 
-        comm_edges = (
-            self.citations_df.join(
-                normalized_comm.select(
-                    F.col("id").alias("src"), F.col("community").alias("src_comm")
-                ),
-                "src",
-            )
-            .join(
-                normalized_comm.select(
-                    F.col("id").alias("dst"), F.col("community").alias("dst_comm")
-                ),
-                "dst",
-            )
-            .filter(F.col("src_comm") != F.col("dst_comm"))
+        bridges = CommunityDetector.compute_bridge_density(
+            normalized_comm,
+            self.citations_df,
+            min_community_size=min_community_size,
         )
-
-        cross_counts = comm_edges.groupBy("src_comm", "dst_comm").agg(
-            F.count("*").alias("bridge_count")
-        )
-
         return (
-            cross_counts.filter(F.col("bridge_count") < (1.0 / density_threshold))
-            .withColumn(
-                "gap_score",
-                1.0 / (F.col("bridge_count") + 1.0),
+            bridges.filter(
+                (F.col("bridge_density") < density_threshold)
+                & (F.col("expected_bridges") >= min_expected_bridges)
+                & (F.col("bridge_ratio") < 1.0)
             )
-            .orderBy(F.col("gap_score").desc())
+            .withColumn("gap_score", 1.0 - F.col("bridge_ratio"))
+            .orderBy(F.col("gap_score").desc(), F.col("expected_bridges").desc())
         )

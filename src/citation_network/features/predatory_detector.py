@@ -23,13 +23,18 @@ class PredatoryRingDetector:
         self.pagerank_df = pagerank_df
         self.citations_df = citations_df
 
-    def detect_reciprocal_cycles(self) -> DataFrame:
+    def detect_reciprocal_cycles(self, max_year_gap: int = 1) -> DataFrame:
         """Identify direct 2-cycles: paper A cites B and paper B cites A (rare in valid academic DAGs)."""
         analyzer = MotifAnalyzer(
             graph=self.graph,
             edges_df=self.citations_df,
         )
-        return analyzer.find_reciprocal_cycles(papers_df=self.papers_df)
+        return analyzer.find_reciprocal_cycles(papers_df=self.papers_df, max_year_gap=max_year_gap)
+
+    def detect_citation_cartels(self, min_pairs: int = 2, max_year_gap: int = 1) -> DataFrame:
+        """Identify non-coauthor author pairs appearing repeatedly across REVIEW reciprocal pairs."""
+        classified = self.detect_reciprocal_cycles(max_year_gap=max_year_gap)
+        return MotifAnalyzer.find_citation_cartels(classified, self.papers_df, min_pairs=min_pairs)
 
     def detect_pagerank_anomalies(self, anomaly_ratio_threshold: float = 3.0) -> DataFrame:
         """Flag papers whose citations bring far less PageRank than their count predicts.

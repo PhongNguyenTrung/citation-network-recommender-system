@@ -14,12 +14,21 @@ class RisingStarPredictor:
 
     def predict(
         self,
-        year_from: int = 2021,
+        year_from: int | None = None,
         top_k: int = 20,
+        reference_year: int | None = None,
     ) -> DataFrame:
-        """Score papers based on Authority Score (sum of citing papers' PageRank) and citation velocity."""
-        # Calculate authority: papers that cite paper X pass their PageRank to X
-        # citations: src cites dst. So dst receives authority from src's PageRank
+        """Score recent papers using normalized PageRank authority and citation velocity."""
+        if reference_year is None:
+            max_year_row = self.papers_df.agg(F.max("year").alias("max_year")).first()
+            reference_year = (
+                int(max_year_row["max_year"])
+                if max_year_row and max_year_row["max_year"] is not None
+                else 2020
+            )
+        if year_from is None:
+            year_from = reference_year - 5
+
         citing_authority = (
             self.citations_df.join(
                 self.pagerank_df.select(
@@ -32,19 +41,34 @@ class RisingStarPredictor:
             .withColumnRenamed("dst", "id")
         )
 
-        recent_papers = self.papers_df.filter(F.col("year") >= year_from)
+        recent_papers = self.papers_df.filter(
+            F.col("year").isNotNull() & (F.col("year") >= year_from)
+        )
 
-        scored = (
+        with_raw = (
             recent_papers.join(citing_authority, "id", "left")
-            .na.fill({"authority_score": 0.0})
+            .na.fill({"authority_score": 0.0, "n_citation": 0})
             .withColumn(
                 "velocity",
-                F.col("n_citation") / (2026 - F.col("year") + 1),
+                F.col("n_citation")
+                / F.greatest(F.lit(1), F.lit(reference_year) - F.col("year") + 1),
             )
-            .withColumn(
-                "rising_score",
-                (0.6 * F.col("authority_score")) + (0.4 * F.log1p(F.col("velocity"))),
-            )
+            .withColumn("log_velocity", F.log1p(F.col("velocity")))
+        )
+
+        bounds = with_raw.agg(
+            F.max("authority_score").alias("max_auth"),
+            F.max("log_velocity").alias("max_vel"),
+        ).first()
+        max_auth = float(bounds["max_auth"]) if bounds and bounds["max_auth"] else 0.0
+        max_vel = float(bounds["max_vel"]) if bounds and bounds["max_vel"] else 0.0
+
+        auth_norm = F.col("authority_score") / F.lit(max_auth) if max_auth > 0 else F.lit(0.0)
+        vel_norm = F.col("log_velocity") / F.lit(max_vel) if max_vel > 0 else F.lit(0.0)
+
+        scored = with_raw.withColumn(
+            "rising_score",
+            (F.lit(0.6) * auth_norm) + (F.lit(0.4) * vel_norm),
         )
 
         return (

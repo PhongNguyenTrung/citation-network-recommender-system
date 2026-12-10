@@ -1,7 +1,7 @@
 """Hybrid ranker combining Collaborative Filtering, Graph Centrality, and Recency."""
 
 import pyspark.sql.functions as F
-from pyspark.sql import DataFrame
+from pyspark.sql import Column, DataFrame
 
 
 class HybridRanker:
@@ -12,9 +12,9 @@ class HybridRanker:
 
     def __init__(
         self,
-        alpha: float = 0.5,
-        beta: float = 0.3,
-        gamma: float = 0.2,
+        alpha: float = 0.70,
+        beta: float = 0.30,
+        gamma: float = 0.00,
         base_year: int = 2020,
         max_year: int = 2026,
         normalize: bool = True,
@@ -33,14 +33,21 @@ class HybridRanker:
         papers_meta_df: DataFrame,
         top_k: int = 10,
     ) -> DataFrame:
-        """Join candidate recommendations with graph scores and paper metadata."""
-        joined = (
-            candidates_df.join(
-                ppr_df, "id", "outer" if "als_score" in candidates_df.columns else "left"
-            )
-            .join(papers_meta_df, "id", "inner")
-            .na.fill({"als_score": 0.0, "ppr_score": 0.0, "year": self.base_year})
+        """Join candidate recommendations with graph scores and paper metadata.
+
+        A paper without an ALS (or PPR) score gets the lowest normalized term, 0, rather
+        than a filled raw 0.0: implicit-ALS dot products can be negative, so a raw 0.0 would
+        rank a paper the model never scored above papers it scored low. A paper without a
+        publication year gets no recency boost and keeps a null year.
+        """
+        has_als = "als_score" in candidates_df.columns
+        joined = candidates_df.join(ppr_df, "id", "outer" if has_als else "left").join(
+            papers_meta_df, "id", "inner"
         )
+        if not has_als:
+            joined = joined.withColumn("als_score", F.lit(None).cast("double"))
+        if "ppr_score" not in joined.columns:
+            joined = joined.withColumn("ppr_score", F.lit(None).cast("double"))
 
         span = float(self.max_year - self.base_year)
         scored = joined.withColumn(
@@ -52,25 +59,26 @@ class HybridRanker:
         )
 
         if self.normalize:
+            # Min and max over the scores that exist; aggregates skip nulls
             stats = scored.agg(
+                F.min("als_score").alias("min_als"),
                 F.max("als_score").alias("max_als"),
+                F.min("ppr_score").alias("min_ppr"),
                 F.max("ppr_score").alias("max_ppr"),
             ).first()
-            max_als = (
-                float(stats["max_als"])
-                if stats and stats["max_als"] and stats["max_als"] > 0
-                else 1.0
+            als_term = self._min_max(
+                "als_score",
+                stats["min_als"] if stats else None,
+                stats["max_als"] if stats else None,
             )
-            max_ppr = (
-                float(stats["max_ppr"])
-                if stats and stats["max_ppr"] and stats["max_ppr"] > 0
-                else 1.0
+            ppr_term = self._min_max(
+                "ppr_score",
+                stats["min_ppr"] if stats else None,
+                stats["max_ppr"] if stats else None,
             )
-            als_term = F.greatest(F.lit(0.0), F.col("als_score") / F.lit(max_als))
-            ppr_term = F.greatest(F.lit(0.0), F.col("ppr_score") / F.lit(max_ppr))
         else:
-            als_term = F.col("als_score")
-            ppr_term = F.col("ppr_score")
+            als_term = F.coalesce(F.col("als_score"), F.lit(0.0))
+            ppr_term = F.coalesce(F.col("ppr_score"), F.lit(0.0))
 
         scored = scored.withColumn(
             "final_score",
@@ -80,7 +88,23 @@ class HybridRanker:
         )
 
         return (
-            scored.select("id", "title", "venue", "year", "final_score", "als_score", "ppr_score")
+            scored.select(
+                "id",
+                "title",
+                "venue",
+                "year",
+                "final_score",
+                F.coalesce(F.col("als_score"), F.lit(0.0)).alias("als_score"),
+                F.coalesce(F.col("ppr_score"), F.lit(0.0)).alias("ppr_score"),
+            )
             .orderBy(F.col("final_score").desc())
             .limit(top_k)
         )
+
+    @staticmethod
+    def _min_max(col_name: str, lo: float | None, hi: float | None) -> Column:
+        """Scales a score column to [0, 1]; a missing score, or a constant column, maps to 0."""
+        if lo is None or hi is None or float(hi) <= float(lo):
+            return F.lit(0.0)
+        scaled = (F.col(col_name) - F.lit(float(lo))) / F.lit(float(hi) - float(lo))
+        return F.coalesce(scaled, F.lit(0.0))

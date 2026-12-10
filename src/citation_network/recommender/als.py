@@ -68,7 +68,13 @@ class ALSRecommender:
             self.item_factors_df = None
         return self.model
 
-    def set_factors(self, user_factors_df: DataFrame, item_factors_df: DataFrame) -> None:
+    def set_factors(
+        self,
+        user_factors_df: DataFrame,
+        item_factors_df: DataFrame,
+        user_mapping: DataFrame | None = None,
+        item_mapping: DataFrame | None = None,
+    ) -> None:
         """Attach pre-materialized user and item factor DataFrames (e.g., from Delta tables)."""
         self.user_factors_df = user_factors_df.select(
             F.col("user_idx").cast("int").alias("user_idx"),
@@ -78,6 +84,13 @@ class ALSRecommender:
             F.col("item_idx").cast("int").alias("item_idx"),
             F.col("i_features"),
         )
+        if user_mapping is not None:
+            self.user_mapping = user_mapping.select("user_id", "user_idx").distinct()
+        if item_mapping is not None:
+            self.item_mapping = item_mapping.select("item_id", "item_idx").distinct()
+
+    def _has_factors(self) -> bool:
+        return self.user_factors_df is not None and self.item_factors_df is not None
 
     def score_candidates(self, candidates_df: DataFrame) -> DataFrame:
         """Score (user_idx, item_idx) or (user_id, id) pairs.
@@ -85,16 +98,17 @@ class ALSRecommender:
         Uses SQL factor dot-product when ``user_factors_df`` and ``item_factors_df`` are available
         (avoiding Spark Connect MLCache gRPC stream timeouts), otherwise ``model.transform()``.
         """
-        if self.model is None and (self.user_factors_df is None or self.item_factors_df is None):
+        if self.model is None and not self._has_factors():
             raise RuntimeError("Model is not fitted. Call fit() or set_factors() first.")
 
         df = candidates_df
-        if (
-            "user_idx" not in df.columns
-            and "user_id" in df.columns
-            and self.user_mapping is not None
-        ):
-            df = df.join(self.user_mapping, "user_id", "inner")
+        if "user_idx" not in df.columns:
+            if "user_id" in df.columns and self.user_mapping is not None:
+                df = df.join(self.user_mapping, "user_id", "inner")
+            else:
+                raise RuntimeError(
+                    "user_idx is required, or user_mapping must be set to map user_id."
+                )
         if "item_idx" not in df.columns:
             join_col = "item_id" if "item_id" in df.columns else "id"
             if join_col in df.columns and self.item_mapping is not None:
@@ -102,6 +116,10 @@ class ALSRecommender:
                     self.item_mapping.withColumnRenamed("item_id", join_col),
                     join_col,
                     "inner",
+                )
+            else:
+                raise RuntimeError(
+                    "item_idx is required, or item_mapping must be set to map item_id/id."
                 )
 
         if self.user_factors_df is not None and self.item_factors_df is not None:
@@ -145,12 +163,12 @@ class ALSRecommender:
         candidate_items_df: DataFrame | None = None,
         top_k: int = 100,
     ) -> DataFrame:
-        """Generate top-K candidate recommendations `(id, als_score)` for a single user via `transform`."""
-        if self.model is None:
-            raise RuntimeError("Model is not fitted. Call fit() first.")
+        """Generate top-K candidate recommendations `(id, als_score)` for a single user."""
+        if self.model is None and not self._has_factors():
+            raise RuntimeError("Model is not fitted. Call fit() or set_factors() first.")
         if self.user_mapping is None or self.item_mapping is None:
             raise RuntimeError(
-                "User/item mappings are required. Pass full interactions_df to fit()."
+                "User/item mappings are required. Pass full interactions_df to fit() or set_factors()."
             )
 
         user_row = self.user_mapping.filter(F.col("user_id") == user_id).select("user_idx")
@@ -171,12 +189,12 @@ class ALSRecommender:
         num_items: int = 10,
         users_df: DataFrame | None = None,
     ) -> DataFrame:
-        """Generate top-K recommendations per user via `model.transform` + Window ranking."""
-        if self.model is None:
-            raise RuntimeError("Model is not fitted. Call fit() first.")
+        """Generate top-K recommendations per user via factor dot-product or `model.transform`."""
+        if self.model is None and not self._has_factors():
+            raise RuntimeError("Model is not fitted. Call fit() or set_factors() first.")
         if self.user_mapping is None or self.item_mapping is None:
             raise RuntimeError(
-                "User/item mappings are required. Pass full interactions_df to fit()."
+                "User/item mappings are required. Pass full interactions_df to fit() or set_factors()."
             )
 
         target_users = self.user_mapping
