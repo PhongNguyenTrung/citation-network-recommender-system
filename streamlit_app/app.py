@@ -10,6 +10,7 @@ Supports:
 import json
 import math
 import os
+import re
 import urllib.parse
 from typing import Any
 
@@ -43,6 +44,30 @@ def build_openalex_url(paper_id: str, title: str) -> str:
     if pid.isdigit():
         return f"https://openalex.org/W{pid}"
     return build_scholar_url(title)
+
+
+def build_bibtex_entries(items: list[dict[str, Any]]) -> str:
+    """Format recommended papers as deduplicated BibTeX entries."""
+    seen_keys: dict[str, int] = {}
+    entries: list[str] = []
+    for item in items:
+        authors = item.get("authors") or []
+        raw_last = authors[0].split()[-1].lower() if authors and authors[0].strip() else "unknown"
+        clean_last = re.sub(r"[^a-z0-9]", "", raw_last) or "paper"
+        base_key = f"{clean_last}{item.get('year', '')}"
+        count = seen_keys.get(base_key, 0) + 1
+        seen_keys[base_key] = count
+        cite_key = base_key if count == 1 else f"{base_key}_{count}"
+        authors_str = " and ".join(authors) if authors else "Unknown"
+        entries.append(
+            f"@article{{{cite_key},\n"
+            f"  title = {{{item.get('title', 'Untitled')}}},\n"
+            f"  author = {{{authors_str}}},\n"
+            f"  journal = {{{item.get('venue', 'Unknown')}}},\n"
+            f"  year = {{{item.get('year', '')}}}\n"
+            f"}}"
+        )
+    return "\n\n".join(entries)
 
 
 # ==============================================================================
@@ -188,8 +213,8 @@ def live_search_dblp_papers(keyword: str = "", limit: int = 35) -> list[dict[str
 @st.cache_data(
     ttl=600, max_entries=32, show_spinner="Scoring ALS + PPR candidates live on Databricks..."
 )
-def live_recommend_for_author(author_id: str, top_k: int = 10) -> list[dict[str, Any]]:
-    """Computes live Hybrid (ALS dot-product + 1-hop/2-hop PPR + Recency) on Databricks."""
+def live_recommend_for_author(author_id: str, candidate_limit: int = 80) -> list[dict[str, Any]]:
+    """Computes live Hybrid (ALS dot-product + 1-hop/2-hop PPR + Recency) candidates on Databricks."""
     spark = get_live_spark_session()
     if spark is None:
         return []
@@ -227,7 +252,7 @@ def live_recommend_for_author(author_id: str, top_k: int = 10) -> list[dict[str,
         .groupBy("item_id")
         .agg(F.sum("walk_weight").alias("walk_weight"))
         .sort(F.col("walk_weight").desc())
-        .limit(80)
+        .limit(candidate_limit)
     )
 
     if_raw = spark.table(f"{TARGET_SCHEMA}.als_item_factors")
@@ -294,7 +319,7 @@ def live_recommend_for_author(author_id: str, top_k: int = 10) -> list[dict[str,
                 "recency_score": round(rec_norm, 4),
             }
         )
-    return out[: max(top_k, 15)]
+    return out
 
 
 @st.cache_data(
@@ -506,10 +531,7 @@ with st.sidebar:
             step=0.05,
             help="Temporal boost prioritizing recent publications.",
         )
-    if persona == "Hybrid balanced":
-        w_raw_alpha, w_raw_beta, w_raw_gamma = alpha, beta, gamma
-    else:
-        w_raw_alpha, w_raw_beta, w_raw_gamma = default_alpha, default_beta, default_gamma
+    w_raw_alpha, w_raw_beta, w_raw_gamma = alpha, beta, gamma
 
     weight_sum = w_raw_alpha + w_raw_beta + w_raw_gamma
     if weight_sum > 0:
@@ -729,7 +751,9 @@ if tab1.open:
                         width="stretch",
                     )
                 if run_live_author and live_author_id.strip():
-                    live_recs = live_recommend_for_author(live_author_id.strip(), top_k=10)
+                    live_recs = [
+                        dict(item) for item in live_recommend_for_author(live_author_id.strip())
+                    ]
                     if live_recs:
                         for item in live_recs:
                             item["Hybrid score"] = round(
@@ -741,8 +765,11 @@ if tab1.open:
                             item["arXiv"] = build_arxiv_url(item["title"], item.get("arxiv_id"))
                             item["Scholar"] = build_scholar_url(item["title"])
                             item["OpenAlex"] = build_openalex_url(item["id"], item["title"])
-                        live_df = pd.DataFrame(live_recs).sort_values(
-                            "Hybrid score", ascending=False
+                        live_df = (
+                            pd.DataFrame(live_recs)
+                            .sort_values("Hybrid score", ascending=False)
+                            .head(10)
+                            .reset_index(drop=True)
                         )
                         st.dataframe(
                             live_df,
@@ -829,7 +856,7 @@ if tab1.open:
                         ),
                     },
                     hide_index=True,
-                    alt="Case study top-10 recommendations for researcher 2166068704 with 7 ground-truth hits",
+                    alt="Case study top-10 recommendations for researcher 2343918166 with 4 ground-truth hits",
                 )
 
         paper_options = {
@@ -1034,22 +1061,7 @@ if tab1.open:
                         help="Calculated as α*ALS + β*PPR + γ*Recency",
                     )
 
-        bibtex_entries = []
-        for item in rec_sorted:
-            first_author = item["authors"][0].split()[-1].lower() if item["authors"] else "unknown"
-            cite_key = f"{first_author}{item['year']}"
-            authors_str = " and ".join(item["authors"]) if item["authors"] else "Unknown"
-            entry = (
-                f"@article{{{cite_key},\n"
-                f"  title = {{{item['title']}}},\n"
-                f"  author = {{{authors_str}}},\n"
-                f"  journal = {{{item['venue']}}},\n"
-                f"  year = {{{item['year']}}}\n"
-                f"}}"
-            )
-            bibtex_entries.append(entry)
-
-        bibtex_content = "\n\n".join(bibtex_entries)
+        bibtex_content = build_bibtex_entries(rec_sorted)
         with st.container(horizontal=True, horizontal_alignment="right"):
             st.download_button(
                 label="Download recommendations as BibTeX (.bib)",
@@ -1499,9 +1511,7 @@ if tab5.open:
                 n_vp = max(1, len(vp))
                 mean_c = sum(int(p.get("n_citation", 0) or 0) for p in vp) / n_vp
                 venue_stats[v] = (len(vp), mean_c)
-            max_log_vc = (
-                max((math.log1p(mc) for _, mc in venue_stats.values()), default=1.0) or 1.0
-            )
+            max_log_vc = max((math.log1p(mc) for _, mc in venue_stats.values()), default=1.0) or 1.0
 
             venue_match = []
             for v, cnt in venue_counts.items():
@@ -1542,7 +1552,10 @@ if tab5.open:
                                 "Match score", min_value=0.0, max_value=1.0, format="%.2f"
                             ),
                             "Prestige Score": st.column_config.ProgressColumn(
-                                "Corpus prestige (norm)", min_value=0.0, max_value=1.0, format="%.2f"
+                                "Corpus prestige (norm)",
+                                min_value=0.0,
+                                max_value=1.0,
+                                format="%.2f",
                             ),
                             "Mean Citations": st.column_config.NumberColumn(
                                 "Mean citations", format="%.1f"
