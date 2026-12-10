@@ -1,4 +1,4 @@
-.PHONY: help install install-dev install-databricks lint format typecheck test test-fast clean run-sample run-demo docker-build
+.PHONY: help install install-dev install-databricks lint format typecheck test test-fast clean run-sample run-demo
 
 SHELL := /bin/bash
 PYTHON := python3
@@ -55,6 +55,9 @@ test:
 
 test-fast:
 	pytest tests/ -o addopts=""
+
+run-sample:
+	PYTHONPATH=src $(PYTHON) -m citation_network.pipeline.runner --data data/sample/sample_papers.json
 
 run-demo:
 	@if [ -x .venv/bin/streamlit ]; then \

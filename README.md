@@ -105,9 +105,9 @@ citation-network-recommender-system/
 │   └── report/                   # LaTeX slides & Vietnamese Final Technical Report (PDF)
 ├── notebooks/
 │   ├── 00_ingest_aminer.py       # Bronze JSON -> Silver Delta tables (papers, citations)
-│   ├── 01_quickstart_demo.py     # End-to-end local pipeline walkthrough
-│   ├── 02_dblp_eda.py            # Power-law degree analysis & temporal integrity checks
-│   ├── 03_graph_algorithms_deep_dive.py # PageRank, PPR, LPA gaps & cartel anomaly audit
+│   ├── 01_databricks_quickstart.py # End-to-end quickstart pipeline walkthrough
+│   ├── 02_eda_aminer.py          # Power-law degree analysis & temporal integrity checks
+│   ├── 03_graph_analytics.py     # PageRank, PPR, LPA gaps & cartel anomaly audit
 │   ├── 04_hybrid_recommender.py  # Temporal split, MLlib ALS, Hybrid Ranker & Ablation
 │   ├── 04a_als_smoke_test.py     # Serverless MLlib Connect 100 MB & gRPC verification
 │   └── 05_scalability_benchmark.py # 3-Tier Spark scalability vs Single-Node benchmark
@@ -138,8 +138,11 @@ cd citation-network-recommender-system
 python3.12 -m venv .venv
 source .venv/bin/activate
 
-# Install development & demo dependencies
+# Install development & local Spark dependencies
 make install-dev
+
+# Or create Python 3.12 venv for Live Databricks Connect mode
+make install-databricks
 ```
 
 ### 2. Run Interactive Streamlit Demo (`streamlit_app/app.py`)
