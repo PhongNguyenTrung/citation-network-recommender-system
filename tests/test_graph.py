@@ -586,6 +586,188 @@ def test_personalized_pagerank_reaches_citing_papers_from_dangling_seed():
         spark.stop()
 
 
+def _reference_pagerank(
+    vertices: list[str],
+    edges: list[tuple[str, str]],
+    teleport: dict[str, float],
+    damping: float,
+    iterations: int,
+) -> dict[str, float]:
+    """Plain-Python power iteration of the formula in the report (no dangling redistribution)."""
+    out_degree = {v: sum(1 for src, _ in edges if src == v) for v in vertices}
+    ranks = {v: teleport.get(v, 0.0) for v in vertices}
+    for _ in range(iterations):
+        incoming = dict.fromkeys(vertices, 0.0)
+        for src, dst in edges:
+            incoming[dst] += ranks[src] / out_degree[src]
+        ranks = {v: (1 - damping) * teleport.get(v, 0.0) + damping * incoming[v] for v in vertices}
+    return ranks
+
+
+PR_VERTICES = ["a", "b", "c", "d", "e"]
+# "d" cites nothing (dangling), "e" is cited by nobody, a-b-c form a cycle with a shortcut
+PR_EDGES = [("a", "b"), ("b", "c"), ("c", "a"), ("a", "c"), ("c", "d"), ("e", "a")]
+
+
+def test_global_pagerank_matches_reference_power_iteration():
+    spark = SparkSessionManager().build()
+    try:
+        vertices = spark.createDataFrame([(v,) for v in PR_VERTICES], ["id"])
+        edges = spark.createDataFrame(PR_EDGES, ["src", "dst"])
+        analyzer = PageRankAnalyzer(vertices_df=vertices, edges_df=edges, reset_prob=0.15)
+
+        uniform = {v: 1 / len(PR_VERTICES) for v in PR_VERTICES}
+        for iterations in (1, 2, 15):
+            expected = _reference_pagerank(PR_VERTICES, PR_EDGES, uniform, 0.85, iterations)
+            got = {
+                row["id"]: row["global_pagerank"]
+                for row in analyzer.run_global_pagerank(max_iter=iterations).collect()
+            }
+            assert got == pytest.approx(expected, abs=1e-12)
+
+        # Without dangling vertices no rank leaks: a 3-cycle stays uniform and sums to 1
+        cycle = PageRankAnalyzer(
+            vertices_df=spark.createDataFrame([("x",), ("y",), ("z",)], ["id"]),
+            edges_df=spark.createDataFrame([("x", "y"), ("y", "z"), ("z", "x")], ["src", "dst"]),
+        ).run_global_pagerank(max_iter=10)
+        scores = [row["global_pagerank"] for row in cycle.collect()]
+        assert scores == pytest.approx([1 / 3] * 3, abs=1e-12)
+    finally:
+        spark.stop()
+
+
+def test_personalized_pagerank_matches_reference_and_normalizes_seeds():
+    spark = SparkSessionManager().build()
+    try:
+        vertices = spark.createDataFrame([(v,) for v in PR_VERTICES], ["id"])
+        edges = spark.createDataFrame(PR_EDGES, ["src", "dst"])
+        analyzer = PageRankAnalyzer(vertices_df=vertices, edges_df=edges, reset_prob=0.15)
+
+        def ppr(seeds: list[str], weights: list[float] | None = None) -> dict[str, float]:
+            df = analyzer.run_personalized_pagerank(
+                seeds, max_iter=10, weights=weights, direction="out"
+            )
+            return {row["id"]: row["ppr_score"] for row in df.collect()}
+
+        expected = _reference_pagerank(PR_VERTICES, PR_EDGES, {"a": 0.75, "e": 0.25}, 0.85, 10)
+        assert ppr(["a", "e"], [3.0, 1.0]) == pytest.approx(expected, abs=1e-12)
+
+        # A seed listed twice adds up its weights instead of losing one of them
+        assert ppr(["a", "a", "e"]) == pytest.approx(
+            _reference_pagerank(PR_VERTICES, PR_EDGES, {"a": 2 / 3, "e": 1 / 3}, 0.85, 10),
+            abs=1e-12,
+        )
+        # A seed missing from the graph leaves its share to the seeds that are present
+        assert ppr(["a", "ghost"]) == pytest.approx(ppr(["a"]), abs=1e-12)
+        # No seed in the graph: no walk starts anywhere
+        assert set(ppr(["ghost"]).values()) == {0.0}
+    finally:
+        spark.stop()
+
+
+class _StubGraphFrame:
+    """Mimics the GraphFrames pageRank contract on top of the native engine."""
+
+    def __init__(self, vertices, edges):
+        self.vertices = vertices
+        self.edges = edges
+        self.calls: list[dict] = []
+
+    def pageRank(self, resetProbability=0.15, sourceId=None, maxIter=None, tol=None):  # noqa: N802
+        # Same check as graphframes.GraphFrame.pageRank
+        assert (maxIter is None) != (tol is None), "Exactly one of maxIter or tol should be set."
+        self.calls.append({"sourceId": sourceId, "maxIter": maxIter})
+        native = PageRankAnalyzer(
+            vertices_df=self.vertices, edges_df=self.edges, reset_prob=resetProbability
+        )
+        if sourceId is None:
+            scores = native.run_global_pagerank(max_iter=maxIter).withColumnRenamed(
+                "global_pagerank", "pagerank"
+            )
+        else:
+            scores = native.run_personalized_pagerank(
+                [sourceId], max_iter=maxIter, direction="out"
+            ).withColumnRenamed("ppr_score", "pagerank")
+
+        class _Result:
+            pass
+
+        result = _Result()
+        result.vertices = self.vertices.join(scores, on="id")
+        return result
+
+
+def test_pagerank_graphframes_path_matches_native_engine():
+    spark = SparkSessionManager().build()
+    try:
+        vertices = spark.createDataFrame([(v,) for v in PR_VERTICES], ["id"])
+        edges = spark.createDataFrame(PR_EDGES, ["src", "dst"])
+        stub = _StubGraphFrame(vertices, edges)
+        via_graph = PageRankAnalyzer(graph=stub)
+        native = PageRankAnalyzer(vertices_df=vertices, edges_df=edges)
+
+        def collect(df, col):
+            return {row["id"]: row[col] for row in df.collect()}
+
+        assert collect(via_graph.run_global_pagerank(max_iter=8), "global_pagerank") == (
+            pytest.approx(collect(native.run_global_pagerank(max_iter=8), "global_pagerank"))
+        )
+
+        # Multi-seed PPR is the weighted sum of single-source walks, one call per distinct seed
+        stub.calls.clear()
+        seeds, weights = ["a", "e", "a"], [1.0, 2.0, 1.0]
+        got = collect(
+            via_graph.run_personalized_pagerank(seeds, 8, weights, direction="out"), "ppr_score"
+        )
+        want = collect(
+            native.run_personalized_pagerank(seeds, 8, weights, direction="out"), "ppr_score"
+        )
+        assert got == pytest.approx(want, abs=1e-12)
+        assert sorted(call["sourceId"] for call in stub.calls) == ["a", "e"]
+
+        # direction="both" never uses the directed GraphFrames walk
+        stub.calls.clear()
+        via_graph.run_personalized_pagerank(["a"], 3).collect()
+        assert stub.calls == []
+    finally:
+        spark.stop()
+
+
+def test_lpa_converges_instead_of_swapping_labels():
+    spark = SparkSessionManager().build()
+    try:
+
+        def lpa(pairs: list[tuple[str, str]], max_iter: int) -> dict[str, str]:
+            ids = sorted({v for pair in pairs for v in pair})
+            detector = CommunityDetector(
+                vertices_df=spark.createDataFrame([(v,) for v in ids], ["id"]),
+                edges_df=spark.createDataFrame(pairs, ["src", "dst"]),
+            )
+            return {row["id"]: row["community"] for row in detector.run_lpa(max_iter).collect()}
+
+        graphs = {
+            "dyad": [("a", "b")],
+            "path": [("a", "b"), ("b", "c")],
+            # hub "z" sorts after its leaves, so the tie-break alone cannot settle it
+            "star": [("a", "z"), ("b", "z"), ("c", "z")],
+        }
+        for name, pairs in graphs.items():
+            for max_iter in (2, 3, 6):
+                labels = lpa(pairs, max_iter)
+                assert len(set(labels.values())) == 1, (name, max_iter, labels)
+
+        # Two triangles joined by one edge stay two communities, and the result is stable
+        barbell = [("a", "b"), ("b", "c"), ("c", "a"), ("x", "y"), ("y", "z"), ("z", "x")]
+        barbell.append(("c", "x"))
+        labels = lpa(barbell, 5)
+        assert labels["a"] == labels["b"] == labels["c"]
+        assert labels["x"] == labels["y"] == labels["z"]
+        assert labels["a"] != labels["x"]
+        assert lpa(barbell, 6) == labels
+    finally:
+        spark.stop()
+
+
 def test_spearman_handles_ties_like_scipy():
     from scipy.stats import spearmanr
 

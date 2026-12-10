@@ -29,27 +29,80 @@ VENUES: list[dict[str, Any]] = [
 TOPICS: list[dict[str, Any]] = [
     {
         "fos": "Machine Learning",
-        "keywords": ["deep learning", "neural network", "transformer", "representation learning", "optimization"],
-        "adjectives": ["Efficient", "Scalable", "Robust", "Deep", "Adaptive", "Self-Supervised", "Unified"],
+        "keywords": [
+            "deep learning",
+            "neural network",
+            "transformer",
+            "representation learning",
+            "optimization",
+        ],
+        "adjectives": [
+            "Efficient",
+            "Scalable",
+            "Robust",
+            "Deep",
+            "Adaptive",
+            "Self-Supervised",
+            "Unified",
+        ],
         "nouns": ["Architectures", "Frameworks", "Foundations", "Representations", "Dynamics"],
     },
     {
         "fos": "Computer Vision",
-        "keywords": ["object detection", "image segmentation", "convolutional neural network", "diffusion model", "visual transformer"],
+        "keywords": [
+            "object detection",
+            "image segmentation",
+            "convolutional neural network",
+            "diffusion model",
+            "visual transformer",
+        ],
         "adjectives": ["High-Resolution", "Real-Time", "Cross-Modal", "Zero-Shot", "Hierarchical"],
-        "nouns": ["Visual Recognition", "Image Synthesis", "Perception Systems", "3D Scene Understanding"],
+        "nouns": [
+            "Visual Recognition",
+            "Image Synthesis",
+            "Perception Systems",
+            "3D Scene Understanding",
+        ],
     },
     {
         "fos": "Natural Language Processing",
-        "keywords": ["large language model", "attention mechanism", "prompt tuning", "semantic parsing", "text generation"],
-        "adjectives": ["Multilingual", "Pre-trained", "Generative", "Instruction-Tuned", "Conversational"],
-        "nouns": ["Language Modeling", "Reasoning Benchmarks", "Knowledge Retrieval", "Dialogue Agents"],
+        "keywords": [
+            "large language model",
+            "attention mechanism",
+            "prompt tuning",
+            "semantic parsing",
+            "text generation",
+        ],
+        "adjectives": [
+            "Multilingual",
+            "Pre-trained",
+            "Generative",
+            "Instruction-Tuned",
+            "Conversational",
+        ],
+        "nouns": [
+            "Language Modeling",
+            "Reasoning Benchmarks",
+            "Knowledge Retrieval",
+            "Dialogue Agents",
+        ],
     },
     {
         "fos": "Graph Mining & Analytics",
-        "keywords": ["graph neural network", "pagerank", "node embedding", "community detection", "link prediction"],
+        "keywords": [
+            "graph neural network",
+            "pagerank",
+            "node embedding",
+            "community detection",
+            "link prediction",
+        ],
         "adjectives": ["Distributed", "Scalable", "Topology-Aware", "Heterogeneous", "Dynamic"],
-        "nouns": ["Graph Analytics", "Network Embeddings", "Relational Inference", "Structural Motifs"],
+        "nouns": [
+            "Graph Analytics",
+            "Network Embeddings",
+            "Relational Inference",
+            "Structural Motifs",
+        ],
     },
 ]
 
@@ -57,12 +110,36 @@ AUTHORS_POOL: list[dict[str, str]] = [
     {"id": f"a_{i:04d}", "name": name}
     for i, name in enumerate(
         [
-            "Yoshua Bengio", "Geoffrey Hinton", "Yann LeCun", "Andrew Ng", "Fei-Fei Li",
-            "Demis Hassabis", "Ilya Sutskever", "Kaiming He", "Ashish Vaswani", "Ian Goodfellow",
-            "Christopher Manning", "Michael Jordan", "Jure Leskovec", "Danqi Chen", "Oriol Vinyals",
-            "Alex Graves", "Trevor Darrell", "Daphne Koller", "Bernhard Scholkopf", "David Silver",
-            "Dawn Song", "Pieter Abbeel", "Chelsea Finn", "Percy Liang", "Sergey Levine",
-            "Jian Sun", "Ross Girshick", "Rich Caruana", "Quoc Le", "Noam Shazeer",
+            "Yoshua Bengio",
+            "Geoffrey Hinton",
+            "Yann LeCun",
+            "Andrew Ng",
+            "Fei-Fei Li",
+            "Demis Hassabis",
+            "Ilya Sutskever",
+            "Kaiming He",
+            "Ashish Vaswani",
+            "Ian Goodfellow",
+            "Christopher Manning",
+            "Michael Jordan",
+            "Jure Leskovec",
+            "Danqi Chen",
+            "Oriol Vinyals",
+            "Alex Graves",
+            "Trevor Darrell",
+            "Daphne Koller",
+            "Bernhard Scholkopf",
+            "David Silver",
+            "Dawn Song",
+            "Pieter Abbeel",
+            "Chelsea Finn",
+            "Percy Liang",
+            "Sergey Levine",
+            "Jian Sun",
+            "Ross Girshick",
+            "Rich Caruana",
+            "Quoc Le",
+            "Noam Shazeer",
         ]
     )
 ]
@@ -92,7 +169,9 @@ def generate_dataset(num_papers: int = 5000) -> list[dict[str, Any]]:
     venue_names = [v["name"] for v in VENUES]
     venue_weights = [v["weight"] for v in VENUES]
 
-    print(f"🚀 Generating {num_papers:,} realistic academic papers with scale-free citation network...")
+    print(
+        f"🚀 Generating {num_papers:,} realistic academic papers with scale-free citation network..."
+    )
 
     for i in range(num_papers):
         paper_id = f"p_{i:05d}"
@@ -114,9 +193,7 @@ def generate_dataset(num_papers: int = 5000) -> list[dict[str, Any]]:
         # Preferential Attachment (Barabási-Albert model)
         # Papers cite older papers with probability proportional to existing citations
         references: list[str] = []
-        eligible_older_papers = [
-            p for p in papers if p["year"] <= year and p["id"] != paper_id
-        ]
+        eligible_older_papers = [p for p in papers if p["year"] <= year and p["id"] != paper_id]
 
         if eligible_older_papers:
             # Citation count determined by log-normal distribution (average 4-8 citations per paper)
@@ -138,7 +215,7 @@ def generate_dataset(num_papers: int = 5000) -> list[dict[str, Any]]:
                         selected_refs.add(cand["id"])
                         in_degrees[cand["id"]] = in_degrees.get(cand["id"], 0) + 1
 
-                references = sorted(list(selected_refs))
+                references = sorted(selected_refs)
 
         title = generate_title(topic)
         in_degrees[paper_id] = in_degrees.get(paper_id, 0)

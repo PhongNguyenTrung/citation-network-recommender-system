@@ -10,6 +10,8 @@ Free Edition (Serverless, catalog `workspace.default`).
 | 1 | `00_ingest_aminer` | `/Volumes/workspace/default/raw/dblp.v12.json` | `aminer_raw`, `papers`, `citations` |
 | 2 | `02_eda_aminer` | `papers`, `citations` | (chỉ thống kê) |
 | 3 | `03_graph_analytics` | `papers`, `citations` | `global_pagerank`, `communities`, `pagerank_anomalies` |
+| 4 | `04_hybrid_recommender` | `papers`, `citations`, `global_pagerank`, `communities`, `pagerank_anomalies` | `als_train_interactions`, `als_user_factors`, `als_item_factors` |
+| 5 | `05_scalability_benchmark` | `papers`, `citations`, `als_train_interactions` | (chỉ đo thời gian & thông lượng 3 tầng quy mô) |
 
 `01_databricks_quickstart` chỉ chạy trên dữ liệu mẫu trong repo, độc lập với các bước trên.
 
@@ -55,12 +57,18 @@ Kiểm tra: dòng `📂 Sử dụng bảng Delta`, phân phối bậc, `n_citati
 - Ghi lại các bảng `global_pagerank`, `communities`, `pagerank_anomalies`.
 - Cảnh báo `No Partition Defined for Window operation` ở bước Spearman là bình thường.
 
+### Bước 4: `04_hybrid_recommender` → Run all
+- Chia dữ liệu theo mốc năm `SPLIT_YEAR = 2018` (`37,81M` cạnh train `< 2018`, `7,05M` cạnh test `≥ 2018`).
+- Xây dựng ma trận tương tác lõi hoạt động (`≥ 35` trích dẫn: `430.930` tác giả × `373.213` bài báo) và huấn luyện ALS (`rank = 12`, `38,6 MB`, khoảng 109 giây), ghi ra các bảng `als_train_interactions`, `als_user_factors`, `als_item_factors`.
+- Thực hiện Ablation Study 4 cấu hình (`PPR-only`, `ALS-only`, `Hybrid ALS+PPR`, `Hybrid+Recency`) trên `150` nhà nghiên cứu và minh họa 5 tính năng của hệ thống.
+
 ## Khi nào chạy lại bước nào
 
 | Thay đổi | Chạy lại |
 |---|---|
-| `src/citation_network/data/` (ingest, làm sạch, năm, venue) | Bước 0 → 1 → 2 → 3 |
-| `src/citation_network/graph/` (PageRank, LPA, motif, gap) | Bước 0 → 3 |
+| `src/citation_network/data/` (ingest, làm sạch, năm, venue) | Bước 0 → 1 → 2 → 3 → 4 |
+| `src/citation_network/graph/` (PageRank, LPA, motif, gap) | Bước 0 → 3 → 4 |
+| `src/citation_network/recommender/` (ALS, Hybrid) | Bước 0 → 4 |
 | Chỉ sửa một notebook | Bước 0 → notebook đó |
 
 ## Lỗi thường gặp

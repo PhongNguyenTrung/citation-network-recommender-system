@@ -1,4 +1,4 @@
-.PHONY: help install install-dev lint format typecheck test test-fast clean run-sample run-demo docker-build
+.PHONY: help install install-dev install-databricks lint format typecheck test test-fast clean run-sample run-demo
 
 SHELL := /bin/bash
 PYTHON := python3
@@ -7,6 +7,7 @@ help:
 	@echo "Available commands:"
 	@echo "  make install       - Install core dependencies"
 	@echo "  make install-dev   - Install development & testing dependencies"
+	@echo "  make install-databricks - Create .venv-databricks (Python 3.12 + databricks-connect)"
 	@echo "  make lint          - Run Ruff linter"
 	@echo "  make format        - Run Ruff formatter"
 	@echo "  make typecheck     - Run Mypy static type checker"
@@ -25,6 +26,21 @@ install-dev:
 	$(PYTHON) -m pip install -r requirements-dev.txt
 	pre-commit install
 
+# Separate venv for Databricks Connect (Python 3.12, no standalone pyspark)
+DBC_PYTHON_VERSION := 3.12.16
+DBC_VENV := .venv-databricks
+
+install-databricks:
+	asdf install python $(DBC_PYTHON_VERSION)
+	$$(asdf where python $(DBC_PYTHON_VERSION))/bin/python3 -m venv $(DBC_VENV)
+	$(DBC_VENV)/bin/python -m pip install --upgrade pip
+	$(DBC_VENV)/bin/python -m pip install -r requirements-databricks.txt
+	@if [ -f /opt/homebrew/etc/ca-certificates/cert.pem ]; then \
+		cp /opt/homebrew/etc/ca-certificates/cert.pem "$$($(DBC_VENV)/bin/python -c 'import certifi; print(certifi.where())')"; \
+		cp /opt/homebrew/etc/ca-certificates/cert.pem "$$($(DBC_VENV)/bin/python -c 'import os, grpc; print(os.path.join(os.path.dirname(grpc.__file__), "_cython", "_credentials", "roots.pem"))')"; \
+	fi
+	@echo "Activate with: source $(DBC_VENV)/bin/activate"
+
 lint:
 	ruff check src tests
 
@@ -40,8 +56,15 @@ test:
 test-fast:
 	pytest tests/ -o addopts=""
 
+run-sample:
+	PYTHONPATH=src $(PYTHON) -m citation_network.pipeline.runner --data data/sample/sample_papers.json
+
 run-demo:
-	streamlit run streamlit_app/app.py
+	@if [ -x .venv/bin/streamlit ]; then \
+		.venv/bin/streamlit run streamlit_app/app.py; \
+	else \
+		streamlit run streamlit_app/app.py; \
+	fi
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +

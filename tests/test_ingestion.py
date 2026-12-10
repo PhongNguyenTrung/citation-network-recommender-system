@@ -161,6 +161,26 @@ def test_load_json_lines_with_string_venue(tmp_path):
         spark.stop()
 
 
+def test_create_interactions_falls_back_when_author_id_is_empty(tmp_path):
+    jsonl = tmp_path / "empty_author_id.jsonl"
+    _write_lines(
+        jsonl,
+        [
+            '{"id": "p1", "title": "A", "authors": [{"id": "", "name": " Jane Doe "}], "references": ["p2"]}',
+            '{"id": "p2", "title": "B", "authors": [{"id": "a2", "name": "Bob"}]}',
+        ],
+    )
+    spark = SparkSessionManager().build()
+    try:
+        pipeline = DataIngestionPipeline(spark)
+        papers_df, citations_df = pipeline.process(str(jsonl))
+        interactions = pipeline.create_interactions_df(papers_df, citations_df)
+        user_ids = {r["user_id"] for r in interactions.select("user_id").collect()}
+        assert user_ids == {"jane doe"}
+    finally:
+        spark.stop()
+
+
 def test_pretty_printed_sample_detected_as_multiline(sample_data_path, tmp_path):
     # Nested author object alone on a line must not be mistaken for a whole record
     pretty = tmp_path / "pretty.json"

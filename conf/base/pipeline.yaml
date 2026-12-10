@@ -11,19 +11,19 @@ graph:
   max_iterations: 20
 
 als:
-  rank: 50
-  max_iter: 10
-  reg_param: 0.01
+  rank: 12
+  max_iter: 8
+  reg_param: 0.05
   implicit_prefs: true
   alpha: 40.0
   cold_start_strategy: "drop"
 
 hybrid_ranking:
   weights:
-    als: 0.5
-    pagerank: 0.3
-    recency: 0.2
-  recency_base_year: 2020
+    als: 0.70
+    pagerank: 0.30
+    recency: 0.00
+  recency_base_year: 2012
   recency_decay: 0.1
 
 mlflow:

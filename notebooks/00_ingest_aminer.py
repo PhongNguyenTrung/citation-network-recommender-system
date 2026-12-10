@@ -57,7 +57,7 @@ RAW_PATH = (
 
 # Xoá bảng dẫn xuất và checkpoint của lần chạy trước (file thô được giữ nguyên)
 RESET_DERIVED = True
-# Bảng do notebook 00 (bronze/silver) và 03 (kết quả phân tích đồ thị) ghi ra
+# Bảng do notebook 00 (bronze/silver), 03 (phân tích đồ thị) và 04 (ALS/Hybrid) ghi ra
 DERIVED_TABLES = [
     "aminer_raw",
     "papers",
@@ -65,6 +65,10 @@ DERIVED_TABLES = [
     "global_pagerank",
     "communities",
     "pagerank_anomalies",
+    "train_pagerank",
+    "als_train_interactions",
+    "als_user_factors",
+    "als_item_factors",
 ]
 CHECKPOINT_ROOT = f"/Volumes/{TARGET_SCHEMA.replace('.', '/')}/checkpoints"
 

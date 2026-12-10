@@ -32,6 +32,7 @@ MANIFEST
 
 # Virtual Environments
 .venv/
+.venv-databricks/
 venv/
 ENV/
 env/
