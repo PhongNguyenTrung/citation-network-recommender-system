@@ -8,7 +8,7 @@ import json
 import re
 
 import pyspark.sql.functions as F
-from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql import Column, DataFrame, SparkSession
 from pyspark.sql.window import Window
 
 from .schemas import get_paper_schema
@@ -20,6 +20,20 @@ _ARRAY_DELIMITERS = r"^[\[,\s]+|[\],\s]+$"
 # unknown: 1899 on ~1,260 records (AFIPS proceedings from the 1960s-70s, books from the 1990s)
 # and 1800 on 3 modern papers (e.g. GDCC, a 1990s parallel logic programming language).
 _PLACEHOLDER_YEARS = [1800, 1899]
+
+
+def author_user_id(author: Column) -> Column:
+    """User id of an author struct for ALS: the trimmed author id, else the normalized name.
+
+    DBLP v12 leaves some author ids empty; those authors are keyed by their lowercased name.
+    Training interactions and evaluation ground truth must use this same rule, or one author
+    ends up with two ids.
+    """
+    author_id = F.trim(author.getField("id"))
+    return F.coalesce(
+        F.when(author_id != "", author_id),
+        F.lower(F.trim(author.getField("name"))),
+    )
 
 
 class DataIngestionPipeline:
@@ -169,10 +183,7 @@ class DataIngestionPipeline:
             )
             .select(
                 F.col("src_paper"),
-                F.coalesce(
-                    F.col("author_struct.id"),
-                    F.lower(F.trim(F.col("author_struct.name"))),
-                ).alias("user_id"),
+                author_user_id(F.col("author_struct")).alias("user_id"),
             )
             .filter(F.col("user_id").isNotNull() & (F.col("user_id") != ""))
         )

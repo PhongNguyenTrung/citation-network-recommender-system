@@ -59,7 +59,7 @@ if "display" not in globals():
 import pyspark.sql.functions as F
 from pyspark.sql.window import Window
 
-from citation_network.data.ingestion import DataIngestionPipeline
+from citation_network.data.ingestion import DataIngestionPipeline, author_user_id
 from citation_network.graph.pagerank import PageRankAnalyzer
 from citation_network.recommender.als import ALSRecommender
 from citation_network.recommender.hybrid import HybridRanker
@@ -347,7 +347,8 @@ test_papers_authors = (
     .select(F.col("id").alias("src"), F.explode("authors").alias("a"))
     .select(
         "src",
-        F.coalesce(F.col("a.id").cast("string"), F.lower(F.trim(F.col("a.name")))).alias("user_id"),
+        # Same rule as training interactions (trimmed id, else normalized name)
+        author_user_id(F.col("a")).alias("user_id"),
     )
     .filter(F.col("user_id").isNotNull() & (F.col("user_id") != ""))
 )
